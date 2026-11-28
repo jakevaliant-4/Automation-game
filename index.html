@@ -215,7 +215,7 @@ button,.tool,.rcp{touch-action:manipulation}
     <aside id="aside">
       <div class="sheet-head"><span id="sheetTitle">Shop &amp; recipes</span><button class="btn" id="bClose">Close</button></div>
       <div class="box" id="ordersBox"><h3><span id="ordTitle">Orders</span> <span id="nextOrd"></span></h3><div id="orders"></div></div>
-      <div class="box" id="upgBox"><h3>Upgrades</h3><div id="upgs"></div></div>
+      <div class="box" id="upgBox"><h3 id="upgTitle">Upgrades</h3><div id="upgs"></div></div>
       <div class="box"><h3>Recipe book &amp; rates</h3><div class="rbook" id="rbook"></div></div>
     </aside>
   </main>
@@ -260,12 +260,14 @@ const TOOLS=[
   {id:'splitter',name:'Splitter',key:'5',cost:6},
   {id:'tunnel',name:'Tunnel',key:'6',cost:8},
   {id:'sorter',name:'Sorter',key:'7',cost:12},
+  {id:'depot',name:'Depot',key:'8',cost:60},
   {id:'delete',name:'Remove',key:'X',cost:0},
   {id:'inspect',name:'Inspect',key:'I',cost:0},
+  {id:'pan',name:'Move',key:'M',cost:0},
 ];
-const SHORT={belt:'Belt',miner:'Drill',smelter:'Smelt',assembler:'Assem.',splitter:'Split',tunnel:'Tunnel',sorter:'Sort',delete:'Del',inspect:'Info'};
+const SHORT={belt:'Belt',miner:'Drill',smelter:'Smelt',assembler:'Assem.',splitter:'Split',tunnel:'Tunnel',sorter:'Sort',depot:'Depot',delete:'Del',inspect:'Info',pan:'Move'};
 const COST=Object.fromEntries(TOOLS.map(t=>[t.id,t.cost]));
-const ALL_TOOLS=TOOLS.map(t=>t.id);
+const ALL_TOOLS=['belt','miner','smelter','assembler','splitter','tunnel','sorter','delete','inspect'];
 const TUNNEL_RANGE=4;
 const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[6,['lens']],[8,['motor']],[11,['optic']],[15,['robot']]];
 const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4],gear:[8,5.5],circuit:[8,6.5],lens:[6,7],motor:[5,11],optic:[5,12],robot:[3,22]};
@@ -282,6 +284,43 @@ const NEW_PIECE={
   tunnel:'Place two tunnels facing the same way, up to 4 tiles apart. Items go in the first and come out the second, under rocks, belts or anything else.',
   sorter:'Sorters send one chosen item straight ahead and push everything else out the sides. Pick the item below the map.',
 };
+
+// ---------- long haul ----------
+const LH={W:42,H:42,P:6};
+const UPKEEP={miner:1,smelter:2,assembler:4,splitter:.5,tunnel:.5,sorter:.5,depot:2}; // $ per minute
+const RESEARCH=[
+  {id:'splitter',name:'Splitters',desc:'Share one belt between three outputs.',cost:200,req:[]},
+  {id:'quartz',name:'Quartz smelting',desc:'Smelters accept quartz and make glass.',cost:250,req:[]},
+  {id:'assembler',name:'Assemblers',desc:'Unlocks assemblers and the gear recipe.',cost:400,req:[]},
+  {id:'tunnel',name:'Tunnels',desc:'Carry items up to 4 tiles under anything.',cost:500,req:[]},
+  {id:'depot',name:'Depots',desc:'A 1-tile drop-off that sells like the hub. Place them anywhere.',cost:700,req:[]},
+  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire. Most advanced parts need them.',cost:900,req:['assembler']},
+  {id:'sorter',name:'Sorters',desc:'Pull one item type off a mixed belt.',cost:1000,req:['splitter']},
+  {id:'lens',name:'Lenses',desc:'2 glass + wire.',cost:1600,req:['quartz','circuit']},
+  {id:'motor',name:'Motors',desc:'Gear + circuit.',cost:3000,req:['circuit']},
+  {id:'optic',name:'Optic arrays',desc:'Lens + circuit.',cost:6000,req:['lens','motor']},
+  {id:'robot',name:'Robots',desc:'Motor + optic array. Worth $110 each.',cost:15000,req:['optic']},
+];
+const MILESTONES=[
+  {item:'plate',n:50,bonus:100,msg:'Lights are on at Kessa Station. Head office wants wire next.'},
+  {item:'wire',n:50,bonus:150,msg:'Copper is flowing. Research quartz smelting when you can; the survey crews need glass.'},
+  {item:'glass',n:30,bonus:250,msg:'Glass is moving. Assemblers are next on the research list.'},
+  {item:'gear',n:40,bonus:400,msg:'The drill crews have gears again. Circuits are the next bottleneck.'},
+  {item:'circuit',n:40,bonus:700,msg:'Circuits online. You are running a proper factory now.'},
+  {item:'lens',n:25,bonus:1200,msg:'The survey team found richer ore further out. Buy land to reach it.'},
+  {item:'motor',n:20,bonus:2500,msg:'Motors for the haulers. Head office has started talking about robots.'},
+  {item:'optic',n:15,bonus:4000,msg:'Optic arrays shipped. One step left before robots.'},
+  {item:'robot',n:10,bonus:10000,msg:'The first robots are walking off the line. Now scale it.'},
+  {item:'robot',n:100,bonus:50000,msg:'100 robots. Kessa Station is the best-run outpost in the company.'},
+];
+function lhTools(){return ['belt','miner','smelter'].concat(['assembler','splitter','tunnel','sorter','depot'].filter(t=>S.res.has(t)),['delete','inspect','pan']);}
+function lhRecipes(){return ALL_RECIPES.filter(k=>k==='gear'?S.res.has('assembler'):S.res.has(k));}
+function lhCanMake(i){return i==='plate'||i==='wire'||(i==='glass'&&S.res.has('quartz'))||S.recipes.includes(i);}
+const plotOf=(x,y)=>[Math.floor(x/LH.P),Math.floor(y/LH.P)];
+function owns(x,y){if(S.mode!=='lh')return true;const [a,b]=plotOf(x,y);return S.owned.has(a+','+b);}
+function buyable(a,b){if(S.owned.has(a+','+b))return false;return [[1,0],[-1,0],[0,1],[0,-1]].some(([u,v])=>S.owned.has((a+u)+','+(b+v)));}
+const plotCost=()=>Math.round(150*Math.pow(1.45,S.bought)/10)*10;
+const fmtMoney=v=>v>=10000?(v/1000).toFixed(v>=100000?0:1)+'k':String(Math.floor(v));
 
 // ---------- campaign ----------
 // Maps are written in portrait coordinates (11 wide, 16 tall) and turned sideways on landscape screens.
@@ -327,7 +366,7 @@ function starHTML(n){return '<span class="stars">'+[0,1,2].map(k=>k<n?'★':'<sp
 
 // ---------- icons ----------
 function drawItem(c,t,x,y,r){
-  const it=ITEMS[t]; c.save(); c.translate(x,y);
+  const it=ITEMS[t]; if(!it)return; c.save(); c.translate(x,y);
   c.fillStyle=it.color; c.strokeStyle='rgba(0,0,0,.6)'; c.lineWidth=Math.max(1,r*.16); c.lineJoin='round';
   const poly=(pts)=>{c.beginPath();pts.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.closePath();c.fill();c.stroke();};
   const ngon=(n,rr,rot=0)=>{const p=[];for(let i=0;i<n;i++){const a=rot+i*2*Math.PI/n;p.push([Math.cos(a)*rr,Math.sin(a)*rr]);}return p;};
@@ -368,6 +407,7 @@ function toolIcon(id){
   const fake={x:0,y:0,dir:0,type:id,outQ:[],inQ:[],inv:{},recipe:'gear',filter:'plate',ore:'ironOre',timer:0,item:null,role:'in',partner:1};
   c.scale(64/T*.9,64/T*.9);c.translate(-T/2,-T/2);
   if(id==='delete'){c.strokeStyle='#ef5b5b';c.lineWidth=5;c.lineCap='round';c.beginPath();c.moveTo(10,10);c.lineTo(30,30);c.moveTo(30,10);c.lineTo(10,30);c.stroke();}
+  else if(id==='pan')drawBuilding(c,{type:'pan',x:0,y:0},0,true);
   else if(id==='inspect'){c.strokeStyle='#8fc1ff';c.lineWidth=4;c.lineCap='round';c.beginPath();c.arc(17,17,9,0,7);c.moveTo(24,24);c.lineTo(32,32);c.stroke();}
   else drawBuilding(c,fake,0,true);
   return TOOLICON[id]=oc.toDataURL();
@@ -377,6 +417,7 @@ function toolIcon(id){
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function hashStr(s){let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h;}
 let R=Math.random;
+let VW=24,VH=15;const cam={x:0,y:0,z:1};
 let HX=Math.floor(W/2)-1,HY=Math.floor(H/2)-1;
 function inHub(x,y,m=0){return x>=HX-m&&x<=HX+2+m&&y>=HY-m&&y<=HY+2+m;}
 function blankGrid(w,h){const g=[];for(let y=0;y<h;y++){g.push([]);for(let x=0;x<w;x++)g[y].push({t:'grass',b:null});}return g;}
@@ -421,6 +462,15 @@ function genShiftMap(){
   scatterRocks(g,W,H,Math.round(34*W*H/360),avoid);
   return g;
 }
+function genLHMap(seed){
+  R=rng(seed);const g=blankGrid(W,H);const avoid=(x,y)=>inHub(x,y,2);
+  const clusterIn=(type,x0,y0,x1,y1,size)=>{for(let t=0;t<300;t++){const x=x0+Math.floor(R()*(x1-x0+1)),y=y0+Math.floor(R()*(y1-y0+1));if(grow(g,W,H,type,x,y,size,avoid))return;}};
+  clusterIn('iron',13,13,17,17,6);clusterIn('copper',23,13,28,17,6);clusterIn('iron',23,23,28,28,5);clusterIn('copper',13,23,17,28,5);
+  clusterIn('quartz',31,13,36,28,6);clusterIn('quartz',5,13,10,28,6);
+  for(let i=0;i<24;i++){const t=['iron','copper','quartz'][i%3];clusterIn(t,1,1,W-2,H-2,5+Math.floor(R()*5));}
+  scatterRocks(g,W,H,150,avoid);
+  return g;
+}
 function genLevelMap(L,landscape){
   R=rng(hashStr(L.name));
   const w=L.w,h=L.h,[hx,hy]=L.hub;
@@ -448,7 +498,7 @@ function baseState(){
      tools:ALL_TOOLS,recipes:ALL_RECIPES};
 }
 function finishSetup(){
-  cv.width=W*T*DPR;cv.height=H*T*DPR;
+  if(S.mode!=='lh'){cam.x=0;cam.y=0;cam.z=1;}
   const hub={type:'hub',x:HX,y:HY,dir:0};S.hub=hub;
   for(let y=HY;y<HY+3;y++)for(let x=HX;x<HX+3;x++)S.grid[y][x].b=hub;
   hist=[];curOps=null;
@@ -464,6 +514,38 @@ function newShift(){
   addOrder('plate',10,120);S.introduced.add('plate');
   finishSetup();
 }
+function newLongHaul(data){
+  W=LH.W;H=LH.H;HX=19;HY=19;
+  S=baseState();S.mode='lh';
+  S.seed=data?data.seed:(Math.random()*1e9)|0;
+  S.grid=genLHMap(S.seed);
+  S.owned=new Set(data?data.owned:[]);
+  if(!data)for(let a=2;a<=4;a++)for(let b=2;b<=4;b++)S.owned.add(a+','+b);
+  S.bought=data?data.bought:0;S.res=new Set(data?data.res:[]);
+  S.upg=data?data.upg:{belt:0,miner:0,machine:0};
+  S.shipped=data?data.shipped:{};S.ms=data?data.ms:0;
+  S.contracts=data?data.contracts:[];S.nextContract=data?data.nextContract:40;
+  S.money=data?data.money:300;S.time=data?data.time:0;S.inc=0;S.earnAcc=0;S.upkeep=0;
+  S.msg=data?data.msg:'Head office has handed you Kessa Station. Ship 50 iron plates to get the lights back on.';
+  S.tools=lhTools();S.recipes=lhRecipes();
+  if(data){cam.x=data.cam.x;cam.y=data.cam.y;cam.z=data.cam.z;}else{cam.z=1;cam.x=HX+1.5-12;cam.y=HY+1.5-9;}
+  finishSetup();
+  if(data){
+    for(const [type,x,y,dir,extra] of data.bs){const c=cell(x,y);if(!c||c.b||!(type in COST)||c.t==='rock'||(type==='miner'&&!ORE[c.t]))continue;
+      const b=makeBuilding(type,x,y,dir);if(type==='assembler'&&RECIPES[extra])b.recipe=extra;if(type==='sorter'&&ITEMS[extra])b.filter=extra;c.b=b;S.bs.push(b);}
+    relink();
+  }
+  clampCam();
+}
+function lhSave(){
+  if(!S||S.mode!=='lh')return;
+  const d={v:1,seed:S.seed,money:S.money,owned:[...S.owned],bought:S.bought,res:[...S.res],upg:S.upg,shipped:S.shipped,ms:S.ms,
+    contracts:S.contracts,nextContract:S.nextContract,time:S.time,saved:Date.now(),cam:{x:cam.x,y:cam.y,z:cam.z},msg:S.msg,
+    bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||b.filter||0])};
+  try{localStorage.setItem('throughput-lh',JSON.stringify(d));}catch(e){}
+}
+function lhLoad(){try{return JSON.parse(localStorage.getItem('throughput-lh'));}catch(e){return null;}}
+function lhClear(){try{localStorage.removeItem('throughput-lh');}catch(e){}}
 function newLevel(i){
   const L=LEVELS[i];
   S=baseState();S.mode='camp';S.level=i;
@@ -491,8 +573,8 @@ function makeBuilding(type,x,y,dir){
 }
 const LIGHT=t=>t==='belt'||t==='splitter'||t==='sorter'||t==='tunnel';
 function canPlace(x,y,type){
-  if(!(type in COST)||type==='delete'||type==='inspect'||!S.tools.includes(type))return false;
-  const c=cell(x,y);if(!c||c.t==='rock')return false;
+  if(!(type in COST)||type==='delete'||type==='inspect'||type==='pan'||!S.tools.includes(type))return false;
+  const c=cell(x,y);if(!c||c.t==='rock'||!owns(x,y))return false;
   if(type==='miner'&&!ORE[c.t])return false;
   const e=c.b;
   if(e){if(e.type==='hub')return false;if(e.type===type)return true;if(!LIGHT(e.type))return false;}
@@ -567,9 +649,9 @@ function accept(b,t,md){
     case 'belt': if(b.item||md===(b.dir+2)%4)return false; b.item={t,p:0,ed:md}; return true;
     case 'splitter': case 'sorter': if(b.item||md!==b.dir)return false; b.item={t,p:0,ed:md}; return true;
     case 'tunnel': if(b.role!=='in'||b.item||md!==b.dir)return false; b.item={t,p:0,ed:md}; return true;
-    case 'smelter': if(md===(b.dir+2)%4||!SMELT[t]||b.inQ.length>=4)return false; b.inQ.push(t); return true;
+    case 'smelter': if(md===(b.dir+2)%4||!SMELT[t]||b.inQ.length>=4)return false; if(t==='quartz'&&S.mode==='lh'&&!S.res.has('quartz'))return false; b.inQ.push(t); return true;
     case 'assembler': {if(md===(b.dir+2)%4)return false;const need=RECIPES[b.recipe].in[t];if(!need||(b.inv[t]||0)>=need*2)return false;b.inv[t]=(b.inv[t]||0)+1;return true;}
-    case 'hub': deliver(t); return true;
+    case 'hub': case 'depot': deliver(t); return true;
   }
   return false;
 }
@@ -577,8 +659,9 @@ function push(b,t,d){const c=cell(b.x+DX[d],b.y+DY[d]);return c?accept(c.b,t,d):
 function step(dt){
   S.time+=dt;
   const bsp=beltSpeed(),mm=minerMult(),am=machMult(),uk=Math.min(1,dt/8);
+  let up=0;
   for(const b of S.bs){
-    let busy=0;
+    let busy=0;up+=UPKEEP[b.type]||0;
     switch(b.type){
       case 'belt':
         if(b.item){b.item.p+=bsp*dt;if(b.item.p>=1){b.item.p=1;if(push(b,b.item.t,b.dir))b.item=null;}}
@@ -627,11 +710,38 @@ function step(dt){
       S.nextOrder-=dt;
       if(S.nextOrder<=0){genOrder();S.nextOrder=Math.max(14,38-level()*1.1);}
     }
-  }else if(S.time>=S.limit){levelFail();return;}
+  }else if(S.mode==='camp'&&S.time>=S.limit){levelFail();return;}
+  if(S.mode==='lh')lhStep(dt,up);
   for(const f of S.floats)f.life-=dt;S.floats=S.floats.filter(f=>f.life>0);
   if(S.shake>0)S.shake-=dt;
 }
+function lhStep(dt,up){
+  S.upkeep=up;S.money=Math.max(0,S.money-up/60*dt);
+  S.inc+=(S.earnAcc/dt*60-S.inc)*Math.min(1,dt/30);S.earnAcc=0;
+  for(let i=S.contracts.length-1;i>=0;i--){const o=S.contracts[i];o.left-=dt;
+    if(o.left<=0){S.contracts.splice(i,1);float(HX+1,HY+1,'Contract expired: '+ITEMS[o.item].name,'#8696a7',2);}}
+  if(S.contracts.length<2){S.nextContract-=dt;if(S.nextContract<=0){genContract();S.nextContract=45;}}
+}
+function genContract(){
+  const pool=Object.keys(OBASE).filter(lhCanMake);if(!pool.length)return;
+  let tot=0;const ws=pool.map((k,i)=>{let w=1+i*.6;if(S.contracts.some(o=>o.item===k))w*=.2;tot+=w;return w;});
+  let rr=Math.random()*tot,item=pool[pool.length-1];for(let k=0;k<pool.length;k++){rr-=ws[k];if(rr<=0){item=pool[k];break;}}
+  const [bq,ut]=OBASE[item];
+  const qty=Math.max(3,Math.round(bq*2*(1+S.ms*.3)*(.8+Math.random()*.4)));
+  const time=Math.round(120+qty*ut*1.2);
+  S.contracts.push({item,qty,got:0,left:time,total:time,bonus:Math.round(ITEMS[item].value*qty*1.2+40)});
+}
+function lhDeliver(t){
+  const v=ITEMS[t].value;S.money+=v;S.earnAcc+=v;S.shipped[t]=(S.shipped[t]||0)+1;
+  let c=null;for(const o of S.contracts)if(o.item===t&&o.got<o.qty&&(!c||o.left<c.left))c=o;
+  if(c){c.got++;if(c.got>=c.qty){S.money+=c.bonus;S.earnAcc+=c.bonus;S.contracts.splice(S.contracts.indexOf(c),1);
+    float(HX+1,HY+1,'+$'+c.bonus+' contract done','#4cc38a',2.5);S.nextContract=Math.min(S.nextContract,20);}}
+  const m=MILESTONES[S.ms];
+  if(m&&(S.shipped[m.item]||0)>=m.n){S.ms++;S.money+=m.bonus;S.msg=m.msg;
+    float(HX+1,HY-1,'Milestone! +$'+m.bonus,'#f2b33d',3.5);}
+}
 function deliver(t){
+  if(S.mode==='lh'){lhDeliver(t);return;}
   if(S.mode==='camp'){
     const q=S.orders.find(o=>o.item===t&&o.got<o.qty);
     if(q){q.got++;S.money+=ITEMS[t].value;if(S.orders.every(o=>o.got>=o.qty))levelWin();}
@@ -668,7 +778,7 @@ function genOrder(){
   const time=Math.round(30+qty*ut*Math.max(.5,1-lv*.025));
   addOrder(item,qty,time);
 }
-function float(x,y,text,color,life=1.4){S.floats.push({x:(x+.5)*T,y:(y+.5)*T,text,color,life,max:life});}
+function float(x,y,text,color,life=1.4){const px=(x+.5)*T,k=S.floats.filter(f=>Math.abs(f.x-px)<T&&f.life>f.max*.4).length;S.floats.push({x:px,y:(y+.5)*T-k*24,text,color,life,max:life});}
 
 // ---------- rendering ----------
 function buildTerrain(){
@@ -732,6 +842,11 @@ function drawTunnel(c,b,preview){
 }
 function drawBuilding(c,b,time,preview){
   const px=b.x*T,py=b.y*T;
+  if(b.type==='depot'){rr(c,px+3,py+3,T-6,T-6,5);c.fillStyle='#2a2415';c.fill();c.strokeStyle='#f2b33d';c.lineWidth=2;c.stroke();c.lineWidth=1;
+    c.fillStyle='#f2b33d';c.font='700 18px "Chakra Petch",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('$',px+T/2,py+T/2+1);return;}
+  if(b.type==='pan'){c.strokeStyle='#8fc1ff';c.lineWidth=3;c.lineCap='round';const m=T/2;c.beginPath();
+    c.moveTo(m,7);c.lineTo(m,T-7);c.moveTo(7,m);c.lineTo(T-7,m);c.stroke();c.fillStyle='#8fc1ff';
+    for(let k=0;k<4;k++){c.save();c.translate(m,m);c.rotate(k*Math.PI/2);c.beginPath();c.moveTo(m-4,0);c.lineTo(m-10,-5);c.lineTo(m-10,5);c.fill();c.restore();}return;}
   if(b.type==='belt'||b.type==='splitter'||b.type==='sorter'){drawBelt(c,b,time,b.type);return;}
   if(b.type==='tunnel'){drawTunnel(c,b,preview);return;}
   const colors={miner:['#33414f','#6f8296'],smelter:['#4a2f22','#d07a3a'],assembler:['#22364a','#5aa0d8']}[b.type];
@@ -773,8 +888,9 @@ function itemPos(b){
 }
 function render(){
   const c=ctx;c.setTransform(DPR,0,0,DPR,0,0);
+  c.fillStyle='#0f1419';c.fillRect(0,0,VW*T,VH*T);
   let sx=0,sy=0;if(S.shake>0){sx=(Math.random()-.5)*8*S.shake;sy=(Math.random()-.5)*8*S.shake;}
-  c.translate(sx,sy);
+  c.translate(sx,sy);c.scale(cam.z,cam.z);c.translate(-cam.x*T,-cam.y*T);
   c.drawImage(terrainCanvas,0,0);
   const time=S.time;
   {const px=HX*T,py=HY*T,s=3*T;rr(c,px+4,py+4,s-8,s-8,10);c.fillStyle='#2a2415';c.fill();
@@ -786,12 +902,26 @@ function render(){
   for(const b of S.bs)if(LIGHT(b.type))drawBuilding(c,b,time);
   for(const b of S.bs)if(!LIGHT(b.type))drawBuilding(c,b,time);
   for(const b of S.bs)if(b.item){const p=itemPos(b);if(p)drawItem(c,b.item.t,p[0],p[1],7);}
+  if(S.mode==='lh'){
+    const P=LH.P,cost=plotCost();
+    for(let b=0;b<H/P;b++)for(let a=0;a<W/P;a++){
+      if(S.owned.has(a+','+b))continue;
+      c.fillStyle='rgba(6,9,12,.66)';c.fillRect(a*P*T,b*P*T,P*T,P*T);
+      if(buyable(a,b)){
+        c.strokeStyle='rgba(242,179,61,.55)';c.lineWidth=2;c.setLineDash([6,6]);c.strokeRect(a*P*T+3,b*P*T+3,P*T-6,P*T-6);c.setLineDash([]);
+        const mx=(a+.5)*P*T,my=(b+.5)*P*T;c.fillStyle='rgba(12,16,20,.85)';rr(c,mx-46,my-22,92,44,8);c.fill();
+        c.fillStyle=S.money>=cost?'#f2b33d':'#8696a7';c.font='700 18px "Chakra Petch",sans-serif';c.textAlign='center';c.textBaseline='middle';
+        c.fillText('$'+fmtMoney(cost),mx,my-6);c.font='500 11px Inter,sans-serif';c.fillStyle='#b9c4cf';c.fillText('tap to claim',mx,my+11);
+      }
+    }
+    c.lineWidth=1;
+  }
   if(tool==='tunnel'){ // show tunnel links while placing tunnels
     c.strokeStyle='rgba(201,163,74,.7)';c.lineWidth=2;c.setLineDash([4,4]);
     for(const b of S.bs)if(b.type==='tunnel'&&b.role==='in'&&b.partner){c.beginPath();c.moveTo(b.x*T+T/2,b.y*T+T/2);c.lineTo(b.partner.x*T+T/2,b.partner.y*T+T/2);c.stroke();}
     c.setLineDash([]);c.lineWidth=1;
   }
-  if(hover&&tool&&tool!=='inspect'&&!S.over){
+  if(hover&&tool&&tool!=='inspect'&&tool!=='pan'&&!S.over&&owns(hover.x,hover.y)){
     const {x,y}=hover;
     if(tool==='delete'){c.strokeStyle='#ef5b5b';c.lineWidth=2;c.strokeRect(x*T+2,y*T+2,T-4,T-4);c.lineWidth=1;}
     else{
@@ -855,7 +985,7 @@ function renderBook(){
   h+=`<div class="rline"><span class="m">Drill</span>on ore patch <span class="arr">→</span>${ic('ironOre')}${ic('copperOre')}${ic('quartz')}<span class="rate">${f1(drill)} ore/min each</span></div>`;
   for(const k in SMELT){const s=SMELT[k],rate=60/s.time*am;
     h+=`<div class="rline"><span class="m">Smelter</span>${ic(k)}<span class="arr">→</span>${ic(s.out)} <span class="hint">${ITEMS[s.out].name}</span><span class="rate">${f1(rate)}/min · needs ${f1(rate/drill)} drills to stay busy</span></div>`;}
-  const book=S.mode==='camp'?S.recipes:ALL_RECIPES;
+  const book=S.mode!=='shift'?S.recipes:ALL_RECIPES;
   for(const k of book){const r=RECIPES[k],per=60/r.time*am;
     const needs=Object.entries(r.in).map(([i,n])=>{const q=n*per;
       if(SMELT_OF[i]){const sm=q/(60/SMELT[SMELT_OF[i]].time*am);return `${f1(q)} ${ITEMS[i].name.toLowerCase()} (${f1(sm)} smelters, ${f1(q/drill)} drills)`;}
@@ -867,7 +997,24 @@ function fmtT(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s
 function fmtS(s){return s<60?s.toFixed(1)+'s':fmtT(s);}
 function updateUI(){
   const st=$('stats');
-  if(S.mode==='camp'){
+  if(S.mode==='lh'){
+    const net=S.inc-S.upkeep;
+    st.innerHTML=`<div class="stat"><b>Cash</b><span style="color:var(--accent)">$${fmtMoney(S.money)}</span></div>
+      <div class="stat"><b>Net</b><span style="color:${net>=0?'var(--good)':'var(--bad)'}">${net>=0?'+':'−'}$${fmtMoney(Math.abs(net))}/min</span></div>
+      <div class="stat"><b>Upkeep</b><span>$${f1(S.upkeep)}/min</span></div>
+      <div class="stat"><b>Land</b><span>${S.owned.size}</span></div>`;
+    $('ordTitle').textContent='Kessa Station';
+    $('nextOrd').textContent=`milestone ${Math.min(S.ms+1,MILESTONES.length)}/${MILESTONES.length}`;
+    const m=MILESTONES[S.ms];
+    let h=m?`<div class="order"><div class="orow"><img alt="" src="${ICON[m.item]}"><span class="oname">Ship ${m.n} ${ITEMS[m.item].name}</span><span class="oqty">${Math.min(m.n,S.shipped[m.item]||0)}/${m.n}</span></div>
+      <div class="bar"><i style="width:${Math.min(1,(S.shipped[m.item]||0)/m.n)*100}%"></i></div><div class="ometa"><span>milestone${lhCanMake(m.item)?'':' · research it'}</span><span class="oreward">+$${fmtMoney(m.bonus)}</span></div></div>`
+      :'<div class="order done"><div class="orow"><span class="oname">Every milestone done</span></div></div>';
+    h+=S.contracts.map(o=>`<div class="order"><div class="orow"><img alt="" src="${ICON[o.item]}"><span class="oname">${ITEMS[o.item].name}</span><span class="oqty">${o.got}/${o.qty}</span></div>
+      <div class="bar"><i style="width:${o.got/o.qty*100}%"></i></div><div class="bar t"><i style="width:${o.left/o.total*100}%"></i></div>
+      <div class="ometa"><span>${fmtT(o.left)}</span><span class="oreward">+$${fmtMoney(o.bonus)}</span></div></div>`).join('');
+    h+=`<div class="empty desk" style="grid-column:1/-1;margin-top:6px"><span class="tx" style="display:block;margin:0 0 2px">Dispatch</span>${S.msg}</div>`;
+    $('orders').innerHTML=h;
+  }else if(S.mode==='camp'){
     const L=LEVELS[S.level],bc=buildCost();
     st.innerHTML=`<div class="stat"><b>Cash</b><span style="color:var(--accent)">$${Math.floor(S.money)}</span></div>
       <div class="stat"><b>Run</b><span>${fmtS(S.time)}</span><span style="color:var(--muted)">/${L.par.time}s</span></div>
@@ -893,8 +1040,20 @@ function updateUI(){
     $('nextOrd').textContent=S.orders.length<MAX_ORDERS?'next in '+fmtT(S.nextOrder):'board full';
   }
   $('upgBox').hidden=S.mode==='camp';
+  $('upgTitle').textContent=S.mode==='lh'?'Research & upgrades':'Upgrades';
   $('bShop').textContent=S.mode==='camp'?'Rates':'Shop';
   $('sheetTitle').textContent=S.mode==='camp'?'Recipes & rates':'Shop & recipes';
+  if(S.mode==='lh'){
+    const ue=$('upgs');let uh='';
+    const open=RESEARCH.filter(x=>!S.res.has(x.id));
+    uh+=open.length?open.map(x=>{const ok=x.req.every(q=>S.res.has(q));
+      return `<div class="upg"><div class="n">${x.name}<small>${ok?x.desc:'Needs '+x.req.filter(q=>!S.res.has(q)).map(q=>RESEARCH.find(y=>y.id===q).name).join(' and ')}</small></div><button class="btn" data-res="${x.id}" ${!ok||S.money<x.cost?'disabled':''}>$${fmtMoney(x.cost)}</button></div>`;}).join(''):'<p class="rule">All research done.</p>';
+    uh+='<div class="tx">Upgrades</div>'+UPG.map(u=>{const lv=S.upg[u.id],cost=upgCost(u);
+      return `<div class="upg"><div class="n">${u.name} <span class="hint">Lv ${lv}</span><small>${u.desc}</small></div><button class="btn" data-u="${u.id}" ${S.money<cost?'disabled':''}>$${fmtMoney(cost)}</button></div>`;}).join('');
+    if(uh!==ue._h){ue._h=uh;ue.innerHTML=uh;
+      ue.querySelectorAll('button[data-u]').forEach(b=>b.onclick=()=>buyUpg(b.dataset.u));
+      ue.querySelectorAll('button[data-res]').forEach(b=>b.onclick=()=>buyResearch(b.dataset.res));}
+  }
   if(S.mode==='shift'){
     const ue=$('upgs');
     const uh=UPG.map(u=>{const lv=S.upg[u.id],cost=Math.round(u.base*Math.pow(1.8,lv));
@@ -906,9 +1065,16 @@ function updateUI(){
   $('bFast').classList.toggle('on',S.speed>1);updateUndo();
   $('paused').hidden=!(S.paused&&!S.over&&$('overlay').hidden);
 }
+function upgCost(u){return S.mode==='lh'?400*Math.pow(2,S.upg[u.id]):Math.round(u.base*Math.pow(1.8,S.upg[u.id]));}
+function buyResearch(id){
+  const x=RESEARCH.find(y=>y.id===id);if(!x||S.res.has(id)||S.money<x.cost||!x.req.every(q=>S.res.has(q)))return;
+  S.money-=x.cost;S.res.add(id);S.tools=lhTools();S.recipes=lhRecipes();
+  if(!S.recipes.includes(recipe))recipe=S.recipes[0]||'gear';
+  buildTools();setTool(tool);renderBook();float(HX+1,HY-1,'Researched: '+x.name,'#8fc1ff',2.5);lhSave();updateUI();
+}
 function buyUpg(id){
   if(id==='pr'){const cost=300*Math.pow(2,S.pr);if(S.money>=cost&&S.strikes>0){S.money-=cost;S.pr++;S.strikes--;}}
-  else{const u=UPG.find(u=>u.id===id),cost=Math.round(u.base*Math.pow(1.8,S.upg[id]));if(S.money>=cost){S.money-=cost;S.upg[id]++;renderBook();}}
+  else{const u=UPG.find(u=>u.id===id),cost=upgCost(u);if(S.money>=cost){S.money-=cost;S.upg[id]++;renderBook();if(S.mode==='lh')lhSave();}}
   updateUI();
 }
 function describe(b){
@@ -924,7 +1090,8 @@ function describe(b){
     case 'assembler':{const r=RECIPES[b.recipe];
       return `Assembler making ${n(b.recipe)} · ${f1(60/r.time*am)}/min max`+pct+'\n'+Object.entries(r.in).map(([k,v])=>`${n(k)}: ${b.inv[k]||0}/${v}`).join(', ')+
         (b.outQ.length>=2?'\nOutput blocked: clear its front side.':b.working?'':'\nWaiting for inputs');}
-    case 'hub':return S.mode==='camp'?'Hub\nItems on the goal list count toward it and pay their value. Anything else sells for 20%.':'Hub\nItems that match an open order count toward it. Anything else sells for 20% of its value.';
+    case 'depot':return 'Depot\nSells anything you feed it, same as the hub.';
+    case 'hub':return S.mode==='lh'?'Hub\nEverything delivered sells at full value and counts toward milestones and contracts.':S.mode==='camp'?'Hub\nItems on the goal list count toward it and pay their value. Anything else sells for 20%.':'Hub\nItems that match an open order count toward it. Anything else sells for 20% of its value.';
   }
   return '';
 }
@@ -932,7 +1099,32 @@ function describe(b){
 // ---------- input ----------
 let drag=null,tipTimer=0;
 const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
-function tileOf(e){const r=cv.getBoundingClientRect();return{x:Math.floor((e.clientX-r.left)/r.width*W),y:Math.floor((e.clientY-r.top)/r.height*H)};}
+function tileOf(e){const r=cv.getBoundingClientRect();const vx=(e.clientX-r.left)/r.width*VW,vy=(e.clientY-r.top)/r.height*VH;
+  return{x:Math.floor(cam.x+vx/cam.z),y:Math.floor(cam.y+vy/cam.z),vx,vy};}
+function clampCam(){
+  cam.z=Math.max(.45,Math.min(1.6,cam.z));
+  const vw=VW/cam.z,vh=VH/cam.z;
+  cam.x=vw>=W?(W-vw)/2:Math.max(0,Math.min(W-vw,cam.x));
+  cam.y=vh>=H?(H-vh)/2:Math.max(0,Math.min(H-vh,cam.y));
+}
+function zoomAt(vx,vy,nz){const wx=cam.x+vx/cam.z,wy=cam.y+vy/cam.z;cam.z=Math.max(.45,Math.min(1.6,nz));cam.x=wx-vx/cam.z;cam.y=wy-vy/cam.z;clampCam();}
+const ptrs=new Map();let pinch=null;
+function pinchInfo(){const [a,b]=[...ptrs.values()];const r=cv.getBoundingClientRect();
+  return{d:Math.hypot(a.x-b.x,a.y-b.y),vx:((a.x+b.x)/2-r.left)/r.width*VW,vy:((a.y+b.y)/2-r.top)/r.height*VH};}
+cv.addEventListener('wheel',e=>{if(S.mode!=='lh')return;e.preventDefault();const p=tileOf(e);zoomAt(p.vx,p.vy,cam.z*Math.exp(-e.deltaY*.0015));},{passive:false});
+function offerPlot(x,y){
+  const [a,b]=plotOf(x,y);
+  if(!buyable(a,b)){float(x,y,'Claim a plot next to your land first','#8696a7');return;}
+  const cost=plotCost(),cnt={iron:0,copper:0,quartz:0,rock:0};
+  for(let yy=b*LH.P;yy<(b+1)*LH.P;yy++)for(let xx=a*LH.P;xx<(a+1)*LH.P;xx++){const t=S.grid[yy][xx].t;if(t in cnt)cnt[t]++;}
+  const was=S.paused;S.paused=true;
+  const done=()=>{closeOverlay();S.paused=was;updateUI();};
+  overlay(`<h2>Claim this plot?</h2><p>A 6×6 plot for <b>$${fmtMoney(cost)}</b>. Each plot you claim makes the next one cost more.</p>
+    <div class="goal">${cnt.iron?`<span><img alt="" src="${ICON.ironOre}">${cnt.iron} iron</span>`:''}${cnt.copper?`<span><img alt="" src="${ICON.copperOre}">${cnt.copper} copper</span>`:''}${cnt.quartz?`<span><img alt="" src="${ICON.quartz}">${cnt.quartz} quartz</span>`:''}<span>${cnt.rock} rock</span></div>
+    <div class="btnrow"><button class="go" id="pBuy" ${S.money<cost?'disabled':''}>${S.money<cost?'Need $'+fmtMoney(cost):'Claim for $'+fmtMoney(cost)}</button><button class="go ghost" id="pNo">Cancel</button></div>`,done);
+  bind('pBuy',()=>{if(S.money<cost)return;S.money-=cost;S.bought++;S.owned.add(a+','+b);lhSave();done();});
+  bind('pNo',done);
+}
 function act(x,y,mode,dir){
   if(!cell(x,y))return;
   if(mode==='del'){remove(x,y);return;}
@@ -950,7 +1142,15 @@ function showTip(b,e,touch){
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{
   if(S.over||!$('overlay').hidden)return;
-  const p=tileOf(e);if(!cell(p.x,p.y))return;
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(S.mode==='lh'&&ptrs.size===2){ // second finger: switch to pinch/pan and take back what the first finger did
+    if(drag){const had=curOps&&curOps.length;drag=null;endOp();if(had)undo();}
+    pinch={...pinchInfo(),z:cam.z};return;
+  }
+  const p=tileOf(e);
+  if(tool==='pan'||e.button===1){cv.setPointerCapture(e.pointerId);drag={mode:'pan',sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y};return;}
+  if(!cell(p.x,p.y))return;
+  if(S.mode==='lh'&&!owns(p.x,p.y)&&e.button===0&&tool!=='delete'){offerPlot(p.x,p.y);return;}
   cv.setPointerCapture(e.pointerId);hover=p;beginOp();
   const touch=e.pointerType!=='mouse';
   if(touch)$('tip').style.display='none';
@@ -962,6 +1162,13 @@ cv.addEventListener('pointerdown',e=>{
   drag={mode:'place',last:p,start:p};act(p.x,p.y,'place',gdir);
 });
 cv.addEventListener('pointermove',e=>{
+  if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&ptrs.size>=2){const q=pinchInfo();
+    const wx=cam.x+pinch.vx/cam.z,wy=cam.y+pinch.vy/cam.z;
+    cam.z=Math.max(.45,Math.min(1.6,pinch.z*q.d/pinch.d));cam.x=wx-q.vx/cam.z;cam.y=wy-q.vy/cam.z;
+    pinch.vx=q.vx;pinch.vy=q.vy;clampCam();return;}
+  if(drag&&drag.mode==='pan'){const r=cv.getBoundingClientRect();
+    cam.x=drag.cx-(e.clientX-drag.sx)/r.width*VW/cam.z;cam.y=drag.cy-(e.clientY-drag.sy)/r.height*VH/cam.z;clampCam();return;}
   const p=tileOf(e);const inside=!!cell(p.x,p.y);
   if(e.pointerType==='mouse'||drag)hover=inside?p:null;
   if(e.pointerType==='mouse'){
@@ -984,6 +1191,9 @@ cv.addEventListener('pointermove',e=>{
   }
 });
 function endDrag(e){
+  if(e)ptrs.delete(e.pointerId);
+  if(ptrs.size<2)pinch=null;
+  if(drag&&drag.mode==='pan'){drag=null;return;}
   if(drag&&drag.tapOn){
     const b=drag.tapOn;record(b.x,b.y);
     if(b.type==='assembler'&&b.recipe!==recipe)setRecipeOn(b);
@@ -1002,7 +1212,7 @@ function endDrag(e){
   if(e&&e.pointerType!=='mouse')hover=null;
 }
 cv.addEventListener('pointerup',endDrag);
-cv.addEventListener('pointercancel',()=>{drag=null;endOp();});
+cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;drag=null;endOp();});
 cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hover=null;$('tip').style.display='none';}});
 window.addEventListener('keydown',e=>{
   if(!$('overlay').hidden){if(e.key==='Escape'&&S&&!S.over&&ovClose)ovClose();return;}
@@ -1013,6 +1223,9 @@ window.addEventListener('keydown',e=>{
     else{gdir=(gdir+(e.shiftKey?3:1))%4;updateRot();}
   }
   if(k==='z'){e.preventDefault();undo();return;}
+  if(S.mode==='lh'){const mv={arrowleft:[-2,0],a:[-2,0],arrowright:[2,0],d:[2,0],arrowup:[0,-2],w:[0,-2],arrowdown:[0,2],s:[0,2]}[k];
+    if(mv){e.preventDefault();cam.x+=mv[0]/cam.z;cam.y+=mv[1]/cam.z;clampCam();return;}
+    if(k==='='||k==='+'){zoomAt(VW/2,VH/2,cam.z*1.2);return;}if(k==='-'){zoomAt(VW/2,VH/2,cam.z/1.2);return;}}
   if(k==='escape'){if($('aside').classList.contains('open'))closeShop();else setTool('inspect');}
   if(k===' '){e.preventDefault();togglePause();}
   if(k==='f')S.speed=S.speed>1?1:2;
@@ -1033,11 +1246,19 @@ function layout(){
   if(mob&&box.parentNode!==$('ordersSlot'))$('ordersSlot').appendChild(box);
   if(!mob&&box.parentNode!==$('aside'))$('aside').insertBefore(box,$('aside').children[1]);
   if(!mob)$('aside').classList.remove('open');
+  if(S&&S.mode==='lh'){
+    if(mob){const r=$('stage').getBoundingClientRect();VW=12;VH=Math.max(8,Math.floor(12*r.height/Math.max(1,r.width)));
+      cv.style.width=Math.floor(r.width)+'px';cv.style.height=Math.floor(r.width*VH/VW)+'px';}
+    else{VW=24;VH=15;cv.style.width='100%';cv.style.height='auto';}
+    sizeCanvas();clampCam();return;
+  }
+  VW=W;VH=H;sizeCanvas();
   if(mob){
     const r=$('stage').getBoundingClientRect();const s=Math.min(r.width/W,r.height/H);
     cv.style.width=Math.floor(s*W)+'px';cv.style.height=Math.floor(s*H)+'px';
   }else{cv.style.width='100%';cv.style.height='auto';}
 }
+function sizeCanvas(){const w=VW*T*DPR,h=VH*T*DPR;if(cv.width!==w)cv.width=w;if(cv.height!==h)cv.height=h;}
 window.addEventListener('resize',layout);
 if(window.ResizeObserver)new ResizeObserver(()=>{if(isMobile())layout();}).observe($('stage'));
 
@@ -1063,14 +1284,40 @@ function showMenu(){
     <div class="menu-cards">
       <button class="mcard" id="mCamp"><b>Outposts</b><span>Campaign · ${done}/${LEVELS.length} cleared · ${ts}/${LEVELS.length*3} ★</span><span>Short levels with set goals. Beat the time and cost pars for stars.</span></button>
       <button class="mcard" id="mShift"><b>Quick Shift</b><span>Endless · best ${bestShift()} orders</span><span>Random map, rolling orders, rising demand. Three missed orders ends the shift.</span></button>
-      <button class="mcard" disabled><b>Long Haul</b><span>Coming next: one outpost you expand over many sessions.</span></button>
+      <button class="mcard" id="mLong"><b>Long Haul</b><span>${lhLoad()?'Continue Kessa Station · $'+fmtMoney(lhLoad().money)+' · milestone '+Math.min(lhLoad().ms+1,MILESTONES.length)+'/'+MILESTONES.length:'One station you grow over many sessions'}</span><span>Sell everything, research new tech, buy land. Saves on this device and keeps running while you're away.</span></button>
     </div>
     <div class="btnrow">${S&&S.started?'<button class="go ghost" id="mBack">Back to game</button>':''}<button class="go ghost" id="mHelp">How to play</button></div>`,
     S&&S.started?()=>{closeOverlay();}:null);
   bind('mCamp',showLevels);
   bind('mShift',()=>{newShift();S.started=true;closeOverlay();S.paused=false;updateUI();});
   bind('mHelp',()=>showHelp(showMenu));
+  bind('mLong',startLongHaul);
   bind('mBack',closeOverlay);
+}
+function startLongHaul(){
+  const data=lhLoad();
+  newLongHaul(data);S.started=true;
+  if(!data){
+    overlay(`<h2>Kessa Station</h2>
+      <div class="tx">Dispatch</div><p>Head office is giving you Kessa Station to run for the long haul. Everything you deliver sells. Contracts pay a bonus on top, research unlocks new machines, and you can buy land to reach more ore.</p>
+      <ul><li>Machines cost a little <b>upkeep</b> each minute, so idle ones lose you money. Watch the Net figure at the top.</li>
+      <li>Tap a dark plot to <b>claim land</b>. Shop holds research and upgrades.</li>
+      <li><b>Move around</b> with the Move tool, two fingers, arrow keys or WASD. Pinch or scroll to zoom.</li>
+      <li>Your station <b>saves on this device</b> and keeps running for up to 20 minutes while you're away.</li></ul>
+      <div class="btnrow"><button class="go" id="lhGo">Open the station</button></div>`);
+    bind('lhGo',()=>{closeOverlay();S.paused=false;lhSave();updateUI();});
+    return;
+  }
+  const away=Math.min(1200,Math.max(0,(Date.now()-data.saved)/1000));
+  if(away>30){
+    const m0=S.money,sh0=Object.values(S.shipped).reduce((a,b)=>a+b,0);let spent=0;
+    for(let t=0;t<away;t+=.1){const before=S.money;step(.1);}
+    const sh=Object.values(S.shipped).reduce((a,b)=>a+b,0)-sh0;S.floats=[];
+    overlay(`<h2>Welcome back</h2><p>Kessa Station ran for <b>${fmtT(away)}</b> while you were away${(Date.now()-data.saved)/1000>1200?' (catch-up stops at 20 minutes)':''}.</p>
+      <dl class="par"><dt>Items shipped</dt><dd>${sh}</dd><dt>Cash</dt><dd>$${fmtMoney(m0)} → $${fmtMoney(S.money)}</dd></dl>
+      <div class="btnrow"><button class="go" id="lhGo">Back to work</button></div>`);
+    bind('lhGo',()=>{closeOverlay();S.paused=false;lhSave();updateUI();});
+  }else{closeOverlay();S.paused=false;updateUI();}
 }
 function showLevels(){
   const camp=loadCamp();
@@ -1122,14 +1369,18 @@ function showPauseMenu(){
   overlay(`<h2>Paused</h2>
     <div class="menu-cards">
       <button class="mcard" id="pRes"><b>Resume</b></button>
-      <button class="mcard" id="pRestart"><b>Restart</b><span>${S.mode==='camp'?'Start this outpost over':'New shift on a new map'}</span></button>
+      <button class="mcard" id="pRestart"><b>${S.mode==='lh'?'Start over':'Restart'}</b><span>${S.mode==='camp'?'Start this outpost over':S.mode==='lh'?'Erase Kessa Station and begin a new one':'New shift on a new map'}</span></button>
       <button class="mcard" id="pHelp"><b>How to play</b></button>
       <button class="mcard" id="pMenu"><b>Main menu</b><span>Leaves this ${S.mode==='camp'?'outpost':'shift'}</span></button>
     </div>`,resume);
   bind('pRes',resume);
-  bind('pRestart',()=>{if(S.mode==='camp')showBrief(S.level);else{newShift();S.started=true;closeOverlay();S.paused=false;updateUI();}});
+  bind('pRestart',()=>{if(S.mode==='lh'){
+      overlay(`<h2>Start over?</h2><p>This erases Kessa Station: your land, buildings, research and cash. It can't be undone.</p>
+        <div class="btnrow"><button class="go" id="eraseNo">Keep my station</button><button class="go ghost" id="eraseYes">Erase and start over</button></div>`,showPauseMenu);
+      bind('eraseNo',showPauseMenu);bind('eraseYes',()=>{lhClear();startLongHaul();});return;}
+    if(S.mode==='camp')showBrief(S.level);else{newShift();S.started=true;closeOverlay();S.paused=false;updateUI();}});
   bind('pHelp',()=>showHelp(showPauseMenu));
-  bind('pMenu',()=>{S.started=false;showMenu();});
+  bind('pMenu',()=>{lhSave();S.started=false;showMenu();});
 }
 function showHelp(back){
   overlay(`<h2>How to play</h2>
@@ -1158,16 +1409,19 @@ function gameOver(){
 }
 
 // ---------- loop ----------
-let last=performance.now(),uiT=0;
+let last=performance.now(),uiT=0,saveT=0;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)lhSave();});
+window.addEventListener('pagehide',lhSave);
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(!S.paused&&!S.over)for(let i=0;i<S.speed;i++){step(dt);if(S.over)break;}
-  render();
+  try{render();}catch(err){console.error(err);}
   uiT+=dt;if(uiT>.2){uiT=0;updateUI();}
+  if(S.mode==='lh'){saveT+=dt;if(saveT>10){saveT=0;lhSave();}}
   requestAnimationFrame(frame);
 }
 newShift();showMenu();
-window.__T={get S(){return S},place,step,remove,undo,relink,newLevel,LEVELS,setRecipe:r=>recipe=r,setFilter:f=>filterSel=f,setTool};
+window.__T={get S(){return S},newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,offerPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,setRecipe:r=>recipe=r,setFilter:f=>filterSel=f,setTool};
 requestAnimationFrame(frame);
 })();
 </script>
