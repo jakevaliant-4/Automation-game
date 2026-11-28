@@ -185,6 +185,23 @@ button,.tool,.rcp{touch-action:manipulation}
 .newpiece img{width:34px;height:34px;flex-shrink:0}
 .newpiece small{display:block;color:var(--muted)}
 #upgBox[hidden]{display:none}
+.omap{margin:10px -6px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden;line-height:0}
+.omap svg{width:100%;height:auto;display:block}
+.onode{cursor:pointer}
+.onode.locked{cursor:default}
+.onode:not(.locked):hover polygon,.onode:focus-visible polygon{stroke-width:4}
+.onode:focus{outline:none}
+.halo{paint-order:stroke;stroke:#141b22;stroke-width:4px;stroke-linejoin:round}
+.card:has(.omap){width:min(560px,100%,calc((100dvh - 190px)*.61 + 46px))}
+.maphead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.maphead .go{margin-top:0;padding:7px 14px;font-size:14px}
+.maphead p{margin:2px 0 0}
+.onum{font-family:var(--mono);font-size:10px;letter-spacing:.08em}
+.oname2{font-family:var(--display);font-weight:700;font-size:14px;letter-spacing:.03em}
+.ostar{font-size:12px;letter-spacing:1px}
+.onode .pulse{transform-box:fill-box;transform-origin:center;animation:opulse 1.6s ease-out infinite}
+@keyframes opulse{from{opacity:.9;transform:scale(.9)}to{opacity:0;transform:scale(1.5)}}
+@media (prefers-reduced-motion:reduce){.onode .pulse{animation:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -1319,13 +1336,65 @@ function startLongHaul(){
     bind('lhGo',()=>{closeOverlay();S.paused=false;lhSave();updateUI();});
   }else{closeOverlay();S.paused=false;updateUI();}
 }
+// outpost map: positions in a 360x580 portrait viewBox, route winds up from the landing site
+const MAP_PTS=[[76,520],[236,478],[292,392],[152,344],[62,262],[192,214],[296,138],[166,62]];
+function routePath(pts){ // smooth curve through points (Catmull-Rom as cubic Beziers)
+  let d=`M${pts[0][0]},${pts[0][1]}`;
+  for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
+    d+=` C${p1[0]+(p2[0]-p0[0])/6},${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6},${p2[1]-(p3[1]-p1[1])/6} ${p2[0]},${p2[1]}`;}
+  return d;
+}
+function mapTerrain(){
+  const g=rng(4242);let h='';
+  // ore fields and dust patches
+  const cols=['#2a3240','#3a2618','#2e2840','#1d252e'];
+  for(let i=0;i<26;i++){const x=g()*360,y=g()*580,rx=14+g()*40,ry=8+g()*24,c=cols[i%4];
+    h+=`<ellipse cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" rx="${rx.toFixed(0)}" ry="${ry.toFixed(0)}" fill="${c}" opacity="${(.45+g()*.4).toFixed(2)}" transform="rotate(${(g()*60-30).toFixed(0)} ${x.toFixed(0)} ${y.toFixed(0)})"/>`;}
+  // contour rings around a few rises
+  for(const [cx,cy,n] of [[290,520,4],[60,150,5],[300,290,3],[110,420,3]])
+    for(let k=1;k<=n;k++)h+=`<ellipse cx="${cx}" cy="${cy}" rx="${k*16}" ry="${k*11}" fill="none" stroke="#2b3644" stroke-width="1"/>`;
+  // ridge lines (the ridges from outposts 4 and 6)
+  h+=`<path d="M0,372 C60,360 120,388 190,370 S300,352 360,366" fill="none" stroke="#3b444f" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9"/>`;
+  h+=`<path d="M0,240 C70,250 130,226 200,238 S300,256 360,236" fill="none" stroke="#3b444f" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9"/>`;
+  // scattered rocks
+  for(let i=0;i<40;i++){const x=g()*360,y=g()*580,r=2+g()*4;h+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="#2c333c"/>`;}
+  return h;
+}
 function showLevels(){
-  const camp=loadCamp();
-  overlay(`<h2>Outposts</h2><p class="muted">Clear an outpost to unlock the next. The clock only runs while the game is unpaused, so plan as long as you like.</p>
-    <div class="lvls">${LEVELS.map((L,i)=>{const ok=unlocked(i),rec=camp[i];
-      return `<button class="lvl" data-i="${i}" ${ok?'':'disabled'}><span class="no">${i+1}</span><span class="nm">${L.name}<small>${ok?(rec?`best ${fmtS(rec.t)} · $${rec.c}`:Object.entries(L.quota).map(([k,q])=>q+' '+ITEMS[k].name).join(', ')):'Locked'}</small></span>${ok?starHTML(starsFor(i,rec)):''}</button>`;}).join('')}</div>
-    <div class="btnrow"><button class="go ghost" id="lBack">Back</button></div>`,showMenu);
-  document.querySelectorAll('.lvl').forEach(b=>b.onclick=()=>showBrief(+b.dataset.i));
+  const camp=loadCamp(),ts=totalStars();
+  let cleared=0;while(cleared<LEVELS.length&&camp[cleared])cleared++;
+  const pts=MAP_PTS;
+  const done=routePath(pts.slice(0,Math.min(cleared+1,pts.length)));
+  let nodes='';
+  LEVELS.forEach((L,i)=>{
+    const [x,y]=pts[i],ok=unlocked(i),rec=camp[i],st=starsFor(i,rec),item=Object.keys(L.quota)[0];
+    const isNext=ok&&!rec;
+    const fill=rec?'#2a2415':ok?'#1d2a36':'#161c22',stroke=rec?'#f2b33d':ok?'#8fc1ff':'#3a4654';
+    const lx=Math.max(44,Math.min(316,x)),anchor='middle';
+    nodes+=`<g class="onode${ok?'':' locked'}${isNext?' next':''}" data-i="${i}" ${ok?`role="button" tabindex="0" aria-label="Outpost ${i+1}, ${L.name}${rec?', '+st+' stars':''}"`:'aria-hidden="true"'}>
+      ${isNext?`<circle class="pulse" cx="${x}" cy="${y}" r="26" fill="none" stroke="#8fc1ff" stroke-width="2"/>`:''}
+      <circle cx="${x}" cy="${y}" r="24" fill="transparent"/>
+      <polygon points="${[0,1,2,3,4,5].map(k=>{const a=Math.PI/6+k*Math.PI/3;return (x+Math.cos(a)*22).toFixed(1)+','+(y+Math.sin(a)*22).toFixed(1);}).join(' ')}" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
+      <image href="${ICON[item]}" x="${x-11}" y="${y-11}" width="22" height="22" opacity="${ok?1:.35}"/>
+      <text x="${x}" y="${y-28}" text-anchor="middle" class="onum" fill="${ok?'#8696a7':'#4a5664'}">${i+1}</text>
+      <text x="${lx}" y="${y+38}" text-anchor="${anchor}" class="oname2 halo" fill="${ok?'#dde6ee':'#56626f'}">${ok?L.name:'Locked'}</text>
+      <text x="${lx}" y="${y+52}" text-anchor="${anchor}" class="ostar halo">${ok?[0,1,2].map(k=>`<tspan fill="${k<st?'#f2b33d':'#3a4654'}">★</tspan>`).join(''):''}</text>
+    </g>`;
+  });
+  overlay(`<div class="maphead"><div><h2>Kessa IV</h2><p class="muted">${cleared}/${LEVELS.length} outposts online · ${ts}/${LEVELS.length*3} ★</p></div><button class="go ghost" id="lBack">Back</button></div>
+    <div class="omap"><svg viewBox="0 0 360 590" role="group" aria-label="Map of outposts">
+      <rect width="360" height="590" fill="#141b22"/>
+      ${mapTerrain()}
+      <path d="${routePath(pts)}" fill="none" stroke="#3a4654" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round"/>
+      <path d="${done}" fill="none" stroke="#f2b33d" stroke-width="3.5" stroke-linecap="round"/>
+      ${nodes}
+    </svg></div>
+    <p class="muted" style="margin-top:8px">Tap an outpost to read its brief.</p>`,showMenu);
+  document.querySelectorAll('.onode:not(.locked)').forEach(g=>{
+    const go=()=>showBrief(+g.dataset.i);
+    g.addEventListener('click',go);
+    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
+  });
   bind('lBack',showMenu);
 }
 function goalHTML(q){return `<div class="goal">${Object.entries(q).map(([k,n])=>`<span><img alt="" src="${ICON[k]}">${n} ${ITEMS[k].name}</span>`).join('')}</div>`;}
