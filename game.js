@@ -303,11 +303,11 @@ function finishSetup(){
   if(!S.tools.includes(tool))tool='belt';
   buildTerrain();buildTools();layout();sel=null;trayKey='';setTool(S.tools.includes(tool)||tool==='delete'?tool:'inspect');updateUI();
 }
-function newShift(){
-  if(isPortrait()){W=12;H=18;}else{W=24;H=15;}
+function newShift(o){
+  if(o){W=o.W;H=o.H;}else if(isPortrait()){W=12;H=18;}else{W=24;H=15;}
   HX=Math.floor(W/2)-1;HY=Math.floor(H/2)-1;
-  R=rng((Math.random()*1e9)|0);
-  S=baseState();S.mode='shift';S.grid=genShiftMap();
+  const seed=o?o.seed:(Math.random()*1e9)|0;R=rng(seed);
+  S=baseState();S.mode='shift';S.seed=seed;S.grid=genShiftMap();
   addOrder('plate',10,120);S.introduced.add('plate');
   finishSetup();
 }
@@ -346,10 +346,10 @@ function lhSave(){
 }
 function lhLoad(){try{return JSON.parse(localStorage.getItem('throughput-lh'));}catch(e){return null;}}
 function lhClear(){try{localStorage.removeItem('throughput-lh');}catch(e){}cloudPush();}
-function newLevel(i){
-  const L=LEVELS[i];
-  S=baseState();S.mode='camp';S.level=i;
-  S.grid=genLevelMap(L,!isPortrait());
+function newLevel(i,land){
+  const L=LEVELS[i];if(land==null)land=!isPortrait();
+  S=baseState();S.mode='camp';S.level=i;S.land=land;
+  S.grid=genLevelMap(L,land);
   S.money=L.budget;S.tools=L.tools.concat(['delete','inspect']);S.recipes=L.recipes;S.limit=L.limit;
   S.orders=Object.entries(L.quota).map(([item,qty],k)=>({id:k,item,qty,got:0}));
   finishSetup();
@@ -389,7 +389,7 @@ let hist=[],curOps=null;
 const snap=b=>b&&b.type!=='hub'?{type:b.type,dir:b.dir,recipe:b.recipe,filters:b.filters&&b.filters.slice()}:null;
 function record(x,y){if(!curOps||curOps.some(o=>o.x===x&&o.y===y))return;curOps.push({x,y,before:snap(cell(x,y).b)});}
 function beginOp(){curOps=[];}
-function endOp(){if(curOps&&curOps.length){hist.push(curOps);if(hist.length>60)hist.shift();}curOps=null;updateUndo();}
+function endOp(){if(curOps&&curOps.length){hist.push(curOps);if(hist.length>60)hist.shift();setTimeout(saveRun,0);}curOps=null;updateUndo();}
 function undo(){
   if(S.over)return;
   const ops=hist.pop();if(!ops){updateUndo();return;}
@@ -1464,7 +1464,7 @@ function showBrief(i){
     const t=L.newp==='filter'?'splitter':L.newp;if(t&&t!=='miner')setTool(t);};
 }
 function levelWin(){
-  S.over=true;S.paused=true;
+  S.over=true;S.paused=true;clearRun();
   const i=S.level,L=LEVELS[i],t=S.time,c=buildCost(),camp=loadCamp(),prev=camp[i];
   const rec={t:prev&&prev.t!=null?Math.min(prev.t,t):t,c:prev&&prev.c!=null?Math.min(prev.c,c):c};camp[i]=rec;saveCamp(camp);
   const tHit=t<=L.par.time,cHit=c<=L.par.cost,runStars=1+(tHit?1:0)+(cHit?1:0),next=i+1<LEVELS.length;
@@ -1477,13 +1477,13 @@ function levelWin(){
     actions:[{label:'Retry',kind:'secondary',icon:'reset',onClick:()=>showBrief(i)},next?{label:'Next',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
 }
 function levelFail(){
-  S.over=true;S.paused=true;const i=S.level;UI.sound('fail');
+  S.over=true;S.paused=true;clearRun();const i=S.level;UI.sound('fail');
   UI.modal({icon:'clock',tone:'bad',title:'Out of time',sub:LEVELS[i].name,
     body:`<div class="kv" style="justify-content:center">${S.orders.map(o=>`<span class="chip">${itemImg(o.item)}${o.got}/${o.qty}</span>`).join('')}</div>`,
     actions:[{label:'Map',kind:'secondary',icon:'map',onClick:showLevels},{label:'Retry',kind:'primary',icon:'reset',onClick:()=>showBrief(i)}]});
 }
 function gameOver(){
-  S.over=true;const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
+  S.over=true;clearRun();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   UI.modal({icon:'flag',tone:'bad',title:'Shift over',sub:`${fmtT(S.time)} survived`,
     body:`<div class="tile-grid" style="grid-template-columns:1fr 1fr"><div class="stat-tile${S.completed>b?' is-hit':''}"><span class="k">${G('check')}Orders</span><span class="v">${S.completed}${S.completed>b?'<small>best</small>':''}</span></div>
       <div class="stat-tile"><span class="k">${G('coin')}Revenue</span><span class="v">$${fmtMoney(S.earned)}</span></div></div>`,
@@ -1564,7 +1564,7 @@ const Cloud={doc:null,ready:false,timer:0,busy:false,again:false,grantApplied:nu
 function readLocal(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
 function mergeCamp(a,b){const out={};for(const k of new Set([...Object.keys(a||{}),...Object.keys(b||{})])){const x=(a||{})[k],y=(b||{})[k];
   if(!x||!y){out[k]=x||y;continue;}const mn=(p,q)=>p==null?q:q==null?p:Math.min(p,q);out[k]={t:mn(x.t,y.t),c:mn(x.c,y.c)};if(out[k].t==null&&out[k].c==null)out[k].restored=true;}return out;}
-function cloudPayload(){return {camp:readLocal('throughput-camp')||{},best:bestShift(),lh:readLocal('throughput-lh'),grantApplied:Cloud.grantApplied,updated:Date.now()};}
+function cloudPayload(){return {camp:readLocal('throughput-camp')||{},best:bestShift(),lh:readLocal('throughput-lh'),run:readLocal('throughput-run'),grantApplied:Cloud.grantApplied,updated:Date.now()};}
 function cloudPush(){if(!Cloud.ready)return;clearTimeout(Cloud.timer);Cloud.timer=setTimeout(cloudWrite,1200);}
 async function cloudWrite(){
   if(Cloud.busy){Cloud.again=true;return;}Cloud.busy=true;
@@ -1574,6 +1574,7 @@ async function cloudWrite(){
     try{const snap=await withTimeout(Cloud.doc.get(),8000);if(snap.exists){const r=snap.data();
       pay.camp=mergeCamp(pay.camp,r.camp||{});pay.best=Math.max(pay.best,+r.best||0);
       if(r.lh&&(!pay.lh||(r.lh.saved||0)>(pay.lh.saved||0)))pay.lh=r.lh;
+      if(r.run&&pay.run&&(r.run.saved||0)>(pay.run.saved||0))pay.run=r.run;
       if(!pay.grantApplied&&r.grantApplied)pay.grantApplied=Cloud.grantApplied=r.grantApplied;
       try{localStorage.setItem('throughput-camp',JSON.stringify(pay.camp));}catch(e){}}}catch(e){}
     await Cloud.doc.set(pay);
@@ -1601,6 +1602,9 @@ async function cloudInit(){
     const best=Math.max(bestShift(),+remote.best||0);try{localStorage.setItem('throughput-best',best);}catch(e){}
     const llh=readLocal('throughput-lh'),rlh=remote.lh;
     if(rlh&&(!llh||(rlh.saved||0)>(llh.saved||0))){try{localStorage.setItem('throughput-lh',JSON.stringify(rlh));}catch(e){}}
+    const lrun=readLocal('throughput-run'),rrun=remote.run;
+    if(rrun&&(!lrun||(rrun.saved||0)>(lrun.saved||0))){try{localStorage.setItem('throughput-run',JSON.stringify(rrun));}catch(e){}
+      if(!S.started&&screenEl&&screenEl.querySelector('#mCamp')){Cloud.ready=true;bootRun(rrun);await cloudWrite();return;}}
     Cloud.ready=true;await cloudWrite();
     if(screenEl&&screenEl.querySelector('#mCamp'))showMenu();
     else if(screenEl&&screenEl.querySelector('.omap'))showLevels();
@@ -1608,19 +1612,54 @@ async function cloudInit(){
 }
 cloudInit();
 
+// ---------- current run: saved so an update, reload or app switch drops you back in ----------
+function serializeRun(){
+  if(!S||!S.started||S.over)return null;
+  if(S.mode==='lh')return {v:1,mode:'lh',saved:Date.now()};
+  const r={v:1,mode:S.mode,saved:Date.now(),money:S.money,time:S.time,speed:S.speed,orders:S.orders,cam:{x:cam.x,y:cam.y,z:cam.z},
+    bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&b.filters.some(Boolean)?b.filters:0)])};
+  if(S.mode==='camp'){r.level=S.level;r.land=S.land;}
+  else Object.assign(r,{seed:S.seed,W,H,strikes:S.strikes,completed:S.completed,earned:S.earned,nextOrder:S.nextOrder,oid:S.oid,introduced:[...S.introduced],upg:S.upg,pr:S.pr});
+  return r;
+}
+function saveRun(){const r=serializeRun();if(!r)return;try{localStorage.setItem('throughput-run',JSON.stringify(r));}catch(e){}}
+function clearRun(){try{localStorage.removeItem('throughput-run');}catch(e){}cloudPush();}
+function restoreRun(r){
+  if(!r||r.v!==1)return false;
+  if(r.mode==='lh'){startLongHaul();return true;}
+  if(r.mode==='camp'&&!LEVELS[r.level])return false;
+  startGame(()=>r.mode==='camp'?newLevel(r.level,r.land):newShift({seed:r.seed,W:r.W,H:r.H}),true);
+  S.money=r.money;S.time=r.time;S.orders=r.orders||S.orders;
+  if(r.mode==='shift'){S.strikes=r.strikes;S.completed=r.completed;S.earned=r.earned;S.nextOrder=r.nextOrder;S.oid=r.oid;S.introduced=new Set(r.introduced||[]);S.upg=r.upg||S.upg;S.pr=r.pr||0;}
+  for(const [type,x,y,dir,extra] of r.bs||[]){const c=cell(x,y);if(!c||c.b||!(type in COST)||c.t==='rock'||(type==='miner'&&!ORE[c.t]))continue;
+    const b=makeBuilding(type,x,y,dir);if(type==='assembler'&&RECIPES[extra])b.recipe=extra;
+    if(type==='splitter'&&Array.isArray(extra))extra.forEach((f,k)=>{if(ITEMS[f])b.filters[k]=f;});c.b=b;S.bs.push(b);}
+  relink();S.paused=true;trayKey='';renderTray();updateUI();
+  notify('play','Back where you left off','info');
+  return true;
+}
+function bootRun(run){try{return restoreRun(run);}catch(e){console.error(e);return false;}}
+// the viewer can hand state across an update; fall back to the saved copy
+try{const hot=window.claude&&window.claude.hot;if(hot&&typeof hot.snapshot==='function')hot.snapshot(()=>({run:serializeRun()}));}catch(e){}
+
 // ---------- loop ----------
 let last=performance.now(),uiT=0,saveT=0;
-document.addEventListener('visibilitychange',()=>{if(document.hidden)lhSave();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){lhSave();saveRun();cloudPush();}});
+window.addEventListener('pagehide',saveRun);
 window.addEventListener('pagehide',lhSave);
+let runT=0;
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(S&&!S.paused&&!S.over)for(let i=0;i<S.speed;i++){step(dt);if(S.over)break;}
   if(S&&!screenEl)try{render();}catch(err){console.error(err);}
   uiT+=dt;if(uiT>.2){uiT=0;updateUI();}
   if(S&&S.mode==='lh'){saveT+=dt;if(saveT>10){saveT=0;lhSave();}}
+  runT+=dt;if(runT>3){runT=0;saveRun();}
   requestAnimationFrame(frame);
 }
-newShift();showMenu();
+newShift();
+{const hd=window.claude&&window.claude.hot&&window.claude.hot.data;const run=(hd&&hd.run)||readLocal('throughput-run');
+ if(!(run&&bootRun(run)))showMenu();}
 window.__T={get S(){return S},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
   setRecipe:r=>recipe=r,setFilter:f=>splitTpl=f,setTool,showLevels,showBrief,levelWin,levelFail,gameOver,showPauseMenu,showHelp,openBook,openGoals,openSplitEditor,openRecipePicker,showMenu,startGame,selectAt:(x,y)=>selectAt({x,y}),
   get sel(){return sel}};
