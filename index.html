@@ -54,6 +54,8 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 .tool img{width:20px;height:20px}
 .tool .k{font-family:var(--mono);font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 4px}
 .tool .cost{font-family:var(--mono);font-size:11px;color:var(--accent)}
+.tool:disabled{opacity:.4;cursor:not-allowed}
+#undoBtn .arr{display:inline-block;font-size:18px;line-height:20px;width:20px;text-align:center}
 .tool.on{border-color:var(--accent);background:var(--panel2);box-shadow:inset 0 -2px 0 var(--accent)}
 #recipes{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #recipes .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
@@ -126,7 +128,7 @@ button,.tool,.rcp{touch-action:manipulation}
   #ordersSlot .oqty{flex:1;text-align:right;font-size:12px}
   #ordersSlot .ometa{font-size:10px}
   #ordersSlot .empty{grid-column:1/-1}
-  #tools{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+  #tools{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px}
   .tool{flex-direction:column;gap:1px;padding:5px 1px;font-size:10px;justify-content:center}
   .tool img{width:22px;height:22px}
   .tool .k,.tool .full{display:none}
@@ -221,7 +223,7 @@ const TOOLS=[
   {id:'delete',name:'Remove',key:'X',cost:0},
   {id:'inspect',name:'Inspect',key:'I',cost:0},
 ];
-const SHORT={belt:'Belt',miner:'Drill',smelter:'Smelt',assembler:'Assem.',splitter:'Split',delete:'Remove',inspect:'Inspect'};
+const SHORT={belt:'Belt',miner:'Drill',smelter:'Smelt',assembler:'Assem.',splitter:'Split',delete:'Del',inspect:'Info'};
 const COST=Object.fromEntries(TOOLS.map(t=>[t.id,t.cost]));
 const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[6,['lens']],[8,['motor']],[11,['optic']],[15,['robot']]];
 const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4],gear:[8,5.5],circuit:[8,6.5],lens:[6,7],motor:[5,11],optic:[5,12],robot:[3,22]};
@@ -332,6 +334,7 @@ function newGame(){
   if(window.innerHeight>window.innerWidth*1.1){W=12;H=18;}else{W=24;H=15;}
   HX=Math.floor(W/2)-1;HY=Math.floor(H/2)-1;
   cv.width=W*T*DPR;cv.height=H*T*DPR;
+  hist=[];curOps=null;
   S={grid:genMap(),bs:[],money:250,strikes:0,maxStrikes:3,completed:0,earned:0,time:0,orders:[],nextOrder:40,oid:0,
      upg:{belt:0,miner:0,machine:0},pr:0,introduced:new Set(),paused:true,speed:1,over:false,floats:[],shake:0};
   const hub={type:'hub',x:HX,y:HY,dir:0};S.hub=hub;
@@ -362,8 +365,33 @@ function canPlace(x,y,type){
   const refund=e?COST[e.type]:0;
   return S.money+refund>=COST[type];
 }
+// ---------- undo history: one entry per gesture ----------
+let hist=[],curOps=null;
+const snap=b=>b&&b.type!=='hub'?{type:b.type,dir:b.dir,recipe:b.recipe}:null;
+function record(x,y){if(!curOps||curOps.some(o=>o.x===x&&o.y===y))return;curOps.push({x,y,before:snap(cell(x,y).b)});}
+function beginOp(){curOps=[];}
+function endOp(){if(curOps&&curOps.length){hist.push(curOps);if(hist.length>60)hist.shift();}curOps=null;updateUndo();}
+function undo(){
+  if(S.over)return;
+  const ops=hist.pop();if(!ops){updateUndo();return;}
+  let need=0;
+  for(const o of ops){const cur=cell(o.x,o.y).b;if(cur&&cur.type==='hub')continue;
+    const same=cur&&o.before&&cur.type===o.before.type;
+    if(!same){if(cur)need-=COST[cur.type];if(o.before)need+=COST[o.before.type];}}
+  if(need>S.money){hist.push(ops);float(ops[0].x,ops[0].y,'Need $'+Math.ceil(need)+' to undo','#ef5b5b');updateUndo();return;}
+  for(const o of ops.slice().reverse()){
+    const c=cell(o.x,o.y),cur=c.b,bf=o.before;if(cur&&cur.type==='hub')continue;
+    if(cur&&bf&&cur.type===bf.type){cur.dir=bf.dir;
+      if(bf.type==='assembler'&&cur.recipe!==bf.recipe){cur.recipe=bf.recipe;cur.inv={};cur.working=false;cur.timer=0;}continue;}
+    if(cur)remove(o.x,o.y,true);
+    if(bf){const b=makeBuilding(bf.type,o.x,o.y,bf.dir);if(bf.type==='assembler')b.recipe=bf.recipe;c.b=b;S.bs.push(b);S.money-=COST[bf.type];}
+  }
+  updateUndo();updateUI();
+}
+function updateUndo(){const u=$('undoBtn');if(u)u.disabled=!hist.length||S.over;}
 function place(x,y,type,dir){
   if(!canPlace(x,y,type))return false;
+  record(x,y);
   const c=cell(x,y),e=c.b;
   if(e&&e.type===type){
     if(type==='assembler'){if(e.recipe!==recipe){e.recipe=recipe;e.inv={};e.working=false;e.timer=0;float(x,y,'→ '+ITEMS[recipe].name,'#f2b33d');}}
@@ -376,7 +404,7 @@ function place(x,y,type,dir){
 }
 function remove(x,y,silent){
   const c=cell(x,y);if(!c||!c.b||c.b.type==='hub')return false;
-  const b=c.b;c.b=null;S.bs.splice(S.bs.indexOf(b),1);S.money+=COST[b.type];return true;
+  record(x,y);const b=c.b;c.b=null;S.bs.splice(S.bs.indexOf(b),1);S.money+=COST[b.type];return true;
 }
 
 // ---------- simulation ----------
@@ -598,6 +626,9 @@ TOOLS.forEach(t=>{
 {const b=document.createElement('button');b.className='tool';b.id='rotBtn';b.title='Rotate (R)';
  b.innerHTML=`<span class="arr">→</span><span class="full">Rotate</span><span class="short">Rotate</span><span class="k">R</span>`;
  b.onclick=()=>{gdir=(gdir+1)%4;updateRot();};toolsEl.appendChild(b);}
+{const b=document.createElement('button');b.className='tool';b.id='undoBtn';b.title='Undo (Ctrl+Z)';b.disabled=true;
+ b.innerHTML=`<span class="arr">↶</span><span class="full">Undo</span><span class="short">Undo</span><span class="k">Z</span>`;
+ b.onclick=undo;toolsEl.appendChild(b);}
 function updateRot(){const a=document.querySelector('#rotBtn .arr');if(a)a.style.transform=`rotate(${gdir*90}deg)`;}
 function setTool(t){tool=t||'inspect';document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool));renderRecipes();}
 function renderRecipes(){
@@ -632,7 +663,7 @@ function updateUI(){
     (()=>{const cost=300*Math.pow(2,S.pr);return `<div class="upg"><div class="n">Smooth things over<small>Win back one lost reputation point</small></div><button class="btn" data-u="pr" ${S.money<cost||S.strikes===0?'disabled':''}>$${cost}</button></div>`;})();
   if(uh!==ue._h){ue._h=uh;ue.innerHTML=uh;ue.querySelectorAll('button').forEach(b=>b.onclick=()=>buyUpg(b.dataset.u));}
   $('bPause').classList.toggle('on',S.paused);$('bPause').textContent=S.paused?'Resume':'Pause';
-  $('bFast').classList.toggle('on',S.speed>1);
+  $('bFast').classList.toggle('on',S.speed>1);updateUndo();
   $('paused').hidden=!(S.paused&&!S.over&&$('overlay').hidden);
 }
 function buyUpg(id){
@@ -677,7 +708,7 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{
   if(S.over)return;
   const p=tileOf(e);if(!cell(p.x,p.y))return;
-  cv.setPointerCapture(e.pointerId);hover=p;
+  cv.setPointerCapture(e.pointerId);hover=p;beginOp();
   const touch=e.pointerType!=='mouse';
   if(touch)$('tip').style.display='none';
   if(e.button===2||tool==='delete'){drag={mode:'del',last:p};act(p.x,p.y,'del');return;}
@@ -701,7 +732,7 @@ cv.addEventListener('pointermove',e=>{
     const nx=dx?drag.last.x+dx:drag.last.x,ny=dx?drag.last.y:drag.last.y+dy;
     const d=dx>0?0:dx<0?2:dy>0?1:3;
     if(drag.mode==='place'&&tool==='belt'){
-      const pb=cell(drag.last.x,drag.last.y)?.b;if(pb&&pb.type==='belt')pb.dir=d;
+      const pb=cell(drag.last.x,drag.last.y)?.b;if(pb&&pb.type==='belt'){record(drag.last.x,drag.last.y);pb.dir=d;}
       gdir=d;updateRot();
     }
     drag.last={x:nx,y:ny};act(nx,ny,drag.mode,gdir);
@@ -709,11 +740,11 @@ cv.addEventListener('pointermove',e=>{
 });
 function endDrag(e){
   if(drag&&drag.tapOn){
-    const b=drag.tapOn;
+    const b=drag.tapOn;record(b.x,b.y);
     if(b.type==='assembler'&&b.recipe!==recipe){b.recipe=recipe;b.inv={};b.working=false;b.timer=0;float(b.x,b.y,'→ '+ITEMS[recipe].name,'#f2b33d');}
     else{b.dir=(b.dir+1)%4;gdir=b.dir;updateRot();}
   }
-  drag=null;
+  drag=null;endOp();
   if(e&&e.pointerType!=='mouse')hover=null;
 }
 cv.addEventListener('pointerup',endDrag);
@@ -725,9 +756,10 @@ window.addEventListener('keydown',e=>{
   const t=TOOLS.find(t=>t.key.toLowerCase()===k);if(t){setTool(t.id);return;}
   if(k==='6')setTool('delete');
   if(k==='r'){
-    if(tool==='inspect'&&hover){const b=cell(hover.x,hover.y).b;if(b&&b.type!=='hub')b.dir=(b.dir+(e.shiftKey?3:1))%4;}
+    if(tool==='inspect'&&hover){const b=cell(hover.x,hover.y).b;if(b&&b.type!=='hub'){beginOp();record(b.x,b.y);b.dir=(b.dir+(e.shiftKey?3:1))%4;endOp();}}
     else{gdir=(gdir+(e.shiftKey?3:1))%4;updateRot();}
   }
+  if(k==='z'){e.preventDefault();undo();return;}
   if(k==='escape'){if($('aside').classList.contains('open'))closeShop();else setTool('inspect');}
   if(k===' '){e.preventDefault();togglePause();}
   if(k==='f')S.speed=S.speed>1?1:2;
@@ -773,8 +805,8 @@ function showHelp(midGame){
     <li>A missed order costs one reputation point. Lose three and the shift ends. Demand rises with every order you ship, and over time.</li>
   </ul>
   <p class="muted">Removing anything gives a full refund, so rebuild freely. You can build while paused.</p>
-  <p class="muted"><b>Touch:</b> drag to lay belts. Tap a building with its own tool to rotate it (or, with Assembler, to switch its recipe). Use Remove to delete, Inspect to see why something is stuck, Rotate to turn the next piece, and Shop for upgrades and the recipe book.</p>
-  <p class="muted desk"><kbd>1</kbd>–<kbd>5</kbd> tools · <kbd>X</kbd> remove · <kbd>I</kbd> inspect · <kbd>R</kbd> rotate (<kbd>Shift</kbd>+<kbd>R</kbd> back) · right-drag removes · <kbd>Space</kbd> pause · <kbd>F</kbd> 2× speed</p>
+  <p class="muted"><b>Touch:</b> drag to lay belts. Tap a building with its own tool to rotate it (or, with Assembler, to switch its recipe). Use Remove to delete, Undo to take back your last drag or tap, Inspect to see why something is stuck, Rotate to turn the next piece, and Shop for upgrades and the recipe book.</p>
+  <p class="muted desk"><kbd>1</kbd>–<kbd>5</kbd> tools · <kbd>X</kbd> remove · <kbd>I</kbd> inspect · <kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>R</kbd> rotate (<kbd>Shift</kbd>+<kbd>R</kbd> back) · right-drag removes · <kbd>Space</kbd> pause · <kbd>F</kbd> 2× speed</p>
   <button class="go" id="goBtn">${midGame?'Back to work':'Start shift'}</button>
   ${best()?`<p class="muted">Best shift so far: ${best()} orders shipped.</p>`:''}</div>`;
   $('goBtn').onclick=()=>{ov.hidden=true;S.paused=midGame?wasPaused:false;updateUI();};
