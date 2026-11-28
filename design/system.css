@@ -498,3 +498,9 @@ button.goal:active{transform:scale(.96)}
 .cell__n{font-family:var(--font-display);font-size:var(--fs-label);font-variant-numeric:tabular-nums;color:var(--accent)}
 .tool .cost{display:inline-flex;align-items:center;gap:1px}
 .tool .cost img{width:11px;height:11px}
+
+/* outpost map: world switcher */
+.world-tabs{padding:0 var(--gutter-r) 0 var(--gutter);flex:none;max-width:520px;width:100%;margin-inline:auto}
+.world-tabs .seg{width:100%}
+.world-tabs .seg__btn small{color:var(--text-2);font-weight:600;margin-left:var(--s1);font-variant-numeric:tabular-nums}
+.world-tabs .seg__btn .glyph{display:inline;vertical-align:-3px;margin-right:var(--s1)}

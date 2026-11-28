@@ -77,6 +77,7 @@ Files:
 | Row list | `.rows > .row` | menu/settings rows: glyph · label · trailing value/chevron, 56px |
 | Stars | `UI.stars(n, {animate})` | three star glyphs, filled = accent, empty = line |
 | Production tree | `planHTML(item, rate, counts)` | indented recipe tree with machine icon × count; used in the goals sheet and the planner |
+| World switcher | `.world-tabs` + `UI.seg` on the outpost map | one segment per planet (`WORLDS`), stars per world, locked worlds show a lock and toast |
 | Research tree | `researchTreeHTML()` + `.rdetail` | nodes on a tier grid, curved connectors; states open / active (progress ring) / done / locked |
 
 ## 5. Gestures
