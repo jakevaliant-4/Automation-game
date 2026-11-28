@@ -1,0 +1,115 @@
+---
+name: throughput-design
+description: The Throughput design system — tokens, components, motion, gestures, iconography and the screenshot verification loop. Load before changing or adding ANY user-facing part of the game (HUD, dock, menus, sheets, dialogs, pickers, canvas visuals, new buildings/items/levels).
+---
+
+# Throughput design system
+
+Throughput should be known for how it feels: calm, tactile, icon-first, never a wall of text.
+Every screen is built from the same few components in `design/system.css` + `design/ui.js`.
+If something new does not fit an existing component, extend the component — never hand-style a one-off.
+
+Files:
+- `design/system.css` — tokens (`:root`) and every component's CSS. The only place colors, sizes, radii, motion live.
+- `design/ui.js` — `window.UI`: glyph icons, sheet, modal, popover, toast, item picker, stars, sound, haptics, number tweening.
+- `game.js` — game logic + screens composed from `UI`. Canvas colors come from `PAL`, which reads the CSS tokens at boot.
+- `tools/shoot.js` — screenshot every screen at phone + desktop sizes for the verification loop below.
+
+## 1. Principles (each is checkable)
+1. **Icon → number → word.** No on-screen sentence over 6 words. Anything longer lives behind an `(i)` popover (`UI.info()`).
+2. **Thumb owns the bottom.** Building, rotating, undoing, confirming happen in the bottom 40% (tray + dock + sheet footers). The top HUD is for reading, plus pause/menu/book.
+3. **Nothing pops.** Every surface enters and exits with motion (see §4). Never toggle `hidden`/`display` on visible UI without the component's transition.
+4. **One surface at a time.** At most one sheet or one modal (+ toasts). Opening another replaces the current one. Never stack.
+5. **Same job, same component.** 3 button kinds, 1 sheet, 1 modal, 1 popover, 1 toast, 1 item picker. Close is always the ✕ icon button at the sheet's top-right.
+6. **Forgiving.** Undo is always one tap away; confirm dialogs only for irreversible spending (land, research) or erasing progress.
+7. **Never color alone.** Item categories = shape + color; status = glyph + color.
+8. **Show the factory.** At rest UI covers ≤ 30% of a phone screen. Map gets the rest.
+9. **Every tap answers** with motion, sound, or a toast within 100 ms.
+
+## 2. Tokens (`design/system.css :root`)
+- Surfaces: `--bg-0` map void · `--surface-1` HUD/dock · `--surface-2` sheets/cards · `--surface-3` cells, secondary buttons · `--surface-4` pressed/hover. Elevation = lighter surface, plus `--shadow-float` on floating layers.
+- Lines: `--line`, `--line-2`. Text: `--text-1` (primary), `--text-2` (secondary), `--text-3` (disabled; never for content).
+- Accent: `--accent` (safety amber) only for: primary button, selection ring, goal progress, currency. `--accent-ink` for text on accent.
+- Semantic (always with a glyph): `--good` ✓, `--warn` ▲, `--bad` ✕. `--info` for neutral info glyphs. `--filter` (teal) = splitter filters.
+- Item categories: `--cat-ore`, `--cat-smelt`, `--cat-part`, `--cat-adv` (Okabe-Ito based, colorblind safe).
+- Type: `--font-display` (Chakra Petch: logo, titles, big numbers) · `--font-ui` (Inter everywhere else, `tabular-nums` for numbers). Scale: `--fs-cap 12` · `--fs-label 13` · `--fs-body 15` · `--fs-h3 17` · `--fs-num 20` · `--fs-title 24` · `--fs-hero 36`. Nothing under 11px (canvas tile labels excepted).
+- Space (4-based): `--s1 4` `--s2 8` `--s3 12` `--s4 16` `--s5 24` `--s6 32` `--s7 48`. Component padding 12/16, gaps 8.
+- Radius: `--r-sm 8` cells/chips · `--r-md 12` buttons/cards/tool slots · `--r-lg 20` sheet top, modal · `--r-full` pills/icon buttons.
+- Targets: `--hit 44` minimum hit area; `--btn-h 48` buttons; tool slots 56.
+- Motion: `--ease-out` (enter) `cubic-bezier(.05,.7,.1,1)` · `--ease-in` (exit) `cubic-bezier(.3,0,.8,.15)` · `--ease-std` `cubic-bezier(.2,0,0,1)` · `--ease-spring` `cubic-bezier(.34,1.56,.64,1)`. Durations `--t-press 80` · `--t-fast 140` · `--t-pop 180` · `--t-tray 220` · `--t-sheet 300` (exit ≈ 80%) · `--t-screen 360`. Nothing over 400 ms.
+- Layers (z): map 0 · HUD/dock 10 · tray 20 · sheet 30 · popover/toast 40 · modal 50.
+
+## 3. Layout (portrait phone first; desktop uses the same structure)
+```
+┌─────────────── HUD (one row, surface-1) ───────────────┐
+│ [$ cash → shop] [goal chips … scroll-x] [2×][▶/❚❚][⋯] │  goal chip tap → goals sheet
+├──────────────────────── playfield ─────────────────────┤  canvas fits the stage (fixed maps)
+│            (status pill: Paused, top-center)           │  or fills it (Long Haul camera)
+│                                                        │
+│          ( context card: selection / tool option )     │  floats above the FABs, or at the top
+│ (↶ undo)                                   (rotate ↻)  │  when the selection sits low on screen
+├────────────────────── dock (64px) ─────────────────────┤
+│ [Select] | [Belt][Drill][Smelter]… scroll-x | [Remove] │
+└────────────────────────────────────────────────────────┘
+```
+- Budget: on a 390×664 phone the map gets ≥ 75% of the screen (verified by `tools/shoot.js`).
+- Undo and Rotate are 48px floating buttons in the playfield's bottom corners (thumb reach).
+- The context card only exists when there is something to say: a selected building (icon, name, status pill → details, configure chip, remove), the assembler recipe chip, the splitter sides chip, or the remove hint.
+- Safe areas: the publish skeleton pads `:root` top/bottom; fixed layers (sheets, screens) add `env(safe-area-inset-*)` themselves. Side gutters use `--gutter` / `--gutter-r`.
+- Desktop: identical structure; the dock and sheets cap at `--maxw` (640px) and center; tool slots show their keyboard key.
+
+## 4. Components (use these, nothing else)
+| Component | API / class | Rules |
+|---|---|---|
+| Button | `.btn .btn--primary/--secondary/--ghost/--danger` | 48px tall, one primary per surface, primary is right-most in a footer, press = scale .96 over `--t-press` |
+| Icon button | `.icon-btn` (44) `.icon-btn--lg` (52) | always `aria-label`; glyph via `UI.icon()` |
+| Stat pill | `.pill` | glyph + tabular number; numbers tween (`UI.tweenNumber`) |
+| Chip | `.chip`, `.chip.is-selected` | 36px; selectable chips get a check glyph when selected |
+| Segmented | `.seg` + `.seg__btn.is-active` | 2–4 segments, sliding thumb |
+| Sheet | `UI.sheet({title, icon, body, foot, size})` | the only container for menus, pickers, shop, brief, editors. Handle + ✕, scrim, drag down to dismiss, slides from bottom |
+| Modal | `UI.modal({icon, title, body, actions})` | results, irreversible spend, erase. Title ≤ 4 words, ≤ 2 actions |
+| Popover | `UI.info(anchor, html)` | anchored to an `(i)` button; ≤ 3 short lines |
+| Toast | `UI.toast(glyph, text)` | top-center under HUD, ≤ 5 words, 2.5 s, one at a time |
+| Item picker | `UI.itemPicker({items, selected, any, locked, inputs, onPick})` | grid grouped by category with sticky headers; 64px cells; selected = accent ring + check; locked = silhouette + lock |
+| Tool slot | `.tool` in `.dock` | icon + short label; active = raised plate + accent ring; locked = 40% + lock glyph |
+| Context card | `#trayCtx` (`.ctx`) | floating glass pill; selection or tool option only; cross-fades on change |
+| FAB | `.fab` | 48px floating round button on the playfield (undo, rotate) |
+| Row list | `.rows > .row` | menu/settings rows: glyph · label · trailing value/chevron, 56px |
+| Stars | `UI.stars(n, {animate})` | three star glyphs, filled = accent, empty = line |
+
+## 5. Gestures
+- Tap = place (build tool) / select (anything else) / open a dialog only through explicit buttons.
+- Tapping an existing building with any tool **selects** it → tray shows its actions (configure, rotate, delete) — the same everywhere.
+- Drag with belt tool = draw a belt that follows the finger. Drag with other build tools = paint. Drag with Delete = erase.
+- Long Haul: drag with Select = pan; two fingers = pan + pinch zoom; a second finger cancels the first finger's action.
+- Undo is the bottom-left floating button, always visible; keeps 60 steps.
+- Long-press a dock tool (450 ms) for its `(i)` explanation.
+- Surfaces ignore clicks for 280 ms after opening (prevents the tap that opened them from pressing a button inside).
+- Feedback: `UI.sound(name)` (tick, place, remove, bad, deliver, win) + `UI.haptic()` on Android.
+
+## 6. Iconography
+- **UI glyphs** (`UI.icon(name)`): 24-grid, 2px stroke, round caps/joins, `currentColor`. One per concept — reuse, don't redraw.
+- **Item icons** (`drawItem` in `game.js`): shape = category, fill = item color, one dark interior detail.
+  - Ore → rough chunk · Smelted → ingot bar · Part → hexagon plate · Advanced → rounded diamond.
+  - New items must pick a category and a distinct fill color + interior glyph.
+- **Buildings** (canvas): top-down, rounded plate `--r` 6, light from top-left (top highlight, bottom shade), output side marked with a nub arrow. Status dots: red = output jammed, amber = drill idle.
+- **Splitter filter** sides always show the filter item on the map (teal ring).
+
+## 7. Motion recipes
+- Sheet: translateY(100%)→0 `--t-sheet --ease-out`, scrim 0→1 in parallel; exit 80% duration `--ease-in`.
+- Modal/popover: scale .92→1 + fade, origin = trigger/center, `--t-pop`.
+- Toast: translateY(-8px)+fade in, auto-out.
+- Tray content: cross-fade + 6px rise, `--t-tray`.
+- Grid cells / list rows: 20 ms stagger, capped at 8.
+- Canvas: building placement pop (0.6→1.08→1, 220 ms), removal shrink + fade (160 ms), invalid ghost shake (±4px, 180 ms), hub pulse on delivery, selection ring breathing.
+- `prefers-reduced-motion` or Settings → Reduce motion: fades only, no pops/shakes/stagger.
+
+## 8. Copy
+- Labels are nouns ("Drill", "Splitter"), actions are verbs ("Start", "Claim", "Retry").
+- Numbers carry the meaning: `★ 20s`, `★ $45`, `12/20`, `+$63`.
+- Story lines (dispatch) ≤ 12 words. Mechanics explanations go in `(i)`.
+
+## 9. Verification loop (mandatory before publishing UI changes)
+1. `node tools/shoot.js` → screenshots of every screen at iPhone 13 (390×664) and desktop (1360×900) in the scratchpad `shots/` folder; it also prints layout lint: elements narrower/shorter than 44px that are interactive, horizontal overflow, text clipped (`scrollWidth > clientWidth`), and surfaces taller than the viewport.
+2. Open the screenshots and check: alignment to the 4px grid, consistent padding in repeated items, no truncation, no overlap, nothing under the HUD/dock, primary button reachable without scrolling, map ≥ 60% of the phone screen in play.
+3. Fix, re-shoot once, then publish.
