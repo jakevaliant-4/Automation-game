@@ -29,7 +29,7 @@ Files:
 ## 2. Tokens (`design/system.css :root`)
 - Surfaces: `--bg-0` map void · `--surface-1` HUD/dock · `--surface-2` sheets/cards · `--surface-3` cells, secondary buttons · `--surface-4` pressed/hover. Elevation = lighter surface, plus `--shadow-float` on floating layers.
 - Lines: `--line`, `--line-2`. Text: `--text-1` (primary), `--text-2` (secondary), `--text-3` (disabled; never for content).
-- Accent: `--accent` (safety amber) only for: primary button, selection ring, goal progress, currency. `--accent-ink` for text on accent.
+- Accent: `--accent` (safety amber) only for: primary button, selection ring, goal progress, stock counts. `--accent-ink` for text on accent.
 - Semantic (always with a glyph): `--good` ✓, `--warn` ▲, `--bad` ✕. `--info` for neutral info glyphs. `--filter` (teal) = splitter filters.
 - Item categories: `--cat-ore`, `--cat-smelt`, `--cat-part`, `--cat-adv` (Okabe-Ito based, colorblind safe).
 - Type: `--font-display` (Chakra Petch: logo, titles, big numbers) · `--font-ui` (Inter everywhere else, `tabular-nums` for numbers). Scale: `--fs-cap 12` · `--fs-label 13` · `--fs-body 15` · `--fs-h3 17` · `--fs-num 20` · `--fs-title 24` · `--fs-hero 36`. Nothing under 11px (canvas tile labels excepted).
@@ -42,7 +42,7 @@ Files:
 ## 3. Layout (portrait phone first; desktop uses the same structure)
 ```
 ┌─────────────── HUD (one row, surface-1) ───────────────┐
-│ [$ cash → shop] [goal chips … scroll-x] [2×][▶/❚❚][⋯] │  goal chip tap → goals sheet
+│ [stock pill → book] [goal chips … scroll-x] [2×][▶/❚❚][⋯] │  goal chip tap → goals sheet
 ├──────────────────────── playfield ─────────────────────┤  canvas fits the stage (fixed maps)
 │            (status pill: Paused, top-center)           │  or fills it (Long Haul camera)
 │                                                        │
@@ -109,10 +109,17 @@ Files:
 
 ## 8. Copy
 - Labels are nouns ("Drill", "Splitter"), actions are verbs ("Start", "Claim", "Retry").
-- Numbers carry the meaning: `★ 20s`, `★ $45`, `12/20`, `+$63`.
+- Numbers carry the meaning: `★ 20s`, `★ 145 parts`, `12/20`. Never `$` — there is no money.
 - Story lines (dispatch) ≤ 12 words. Mechanics explanations go in `(i)`.
 
 ## 9. Verification loop (mandatory before publishing UI changes)
 1. `node tools/shoot.js` → screenshots of every screen at iPhone 13 (390×664) and desktop (1360×900) in the scratchpad `shots/` folder; it also prints layout lint: elements narrower/shorter than 44px that are interactive, horizontal overflow, text clipped (`scrollWidth > clientWidth`), and surfaces taller than the viewport.
 2. Open the screenshots and check: alignment to the 4px grid, consistent padding in repeated items, no truncation, no overlap, nothing under the HUD/dock, primary button reachable without scrolling, map ≥ 60% of the phone screen in play.
 3. Fix, re-shoot once, then publish.
+
+## 10. Economy (resources are the currency)
+- Buildings cost items from the **stockpile** (`BCOST`); every delivery to the hub adds to it; removing refunds in full. Show costs as `.bundle` chips (item icon + count); `.is-short` (red) when the stockpile can't cover it.
+- HUD stock pill shows the active tool's cost items (have counts, red if short), else plate + wire.
+- Rewards (orders, contracts, milestones, land) are item bundles, never cash.
+- Research and upgrades are paid in **data packs** (pack1 Basic, pack2 Logic, pack3 Optic — category `res`, flask icon with tier dots) crafted by assemblers and fed into **Labs**. One project at a time (`S.resActive`). Labs show a flask with fill + progress bar.
+- Outposts score a **parts par** (sum of building costs), shown with the grid glyph.

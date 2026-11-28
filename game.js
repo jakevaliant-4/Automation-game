@@ -16,6 +16,9 @@ const ITEMS={
   motor:{name:'Motor',color:'#ff7a59',shape:'hex',value:36},
   optic:{name:'Optic Array',color:'#b39dff',shape:'hex2',value:40},
   robot:{name:'Robot',color:'#ffd166',shape:'star',value:110},
+  pack1:{name:'Basic Data',color:'#ff6b6b',shape:'pack',value:6},
+  pack2:{name:'Logic Data',color:'#4cd47c',shape:'pack',value:30},
+  pack3:{name:'Optic Data',color:'#5aa8ff',shape:'pack',value:90},
 };
 const SMELT={ironOre:{out:'plate',time:1.0},copperOre:{out:'wire',time:1.0},quartz:{out:'glass',time:1.4}};
 const SMELT_OF={plate:'ironOre',wire:'copperOre',glass:'quartz'};
@@ -26,8 +29,12 @@ const RECIPES={
   motor:{in:{gear:1,circuit:1},time:3},
   optic:{in:{lens:1,circuit:1},time:3},
   robot:{in:{motor:1,optic:1},time:4},
+  pack1:{in:{plate:1,wire:1},time:2},
+  pack2:{in:{circuit:1,gear:1},time:4},
+  pack3:{in:{lens:1,motor:1},time:6},
 };
-const ALL_RECIPES=Object.keys(RECIPES);
+const PACKS=['pack1','pack2','pack3'];
+const ALL_RECIPES=Object.keys(RECIPES).filter(k=>!PACKS.includes(k));
 const ORE={iron:'ironOre',copper:'copperOre',quartz:'quartz'};
 const TOOLS=[
   {id:'belt',name:'Belt',key:'1',cost:1},
@@ -38,10 +45,20 @@ const TOOLS=[
   {id:'tunnel',name:'Tunnel',key:'6',cost:8},
   {id:'storage',name:'Storage',key:'7',cost:15},
   {id:'depot',name:'Depot',key:'8',cost:60},
+  {id:'lab',name:'Lab',key:'9',cost:20},
   {id:'delete',name:'Remove',key:'X',cost:0},
   {id:'inspect',name:'Select',key:'Q',cost:0},
 ];
-const COST=Object.fromEntries(TOOLS.map(t=>[t.id,t.cost]));
+// Buildings cost items from the stockpile (refunded in full on removal). Everything delivered to the hub joins the stockpile.
+const BCOST={belt:{ironOre:1},miner:{plate:6},smelter:{plate:8},assembler:{plate:10,wire:6},splitter:{plate:4},tunnel:{plate:4,wire:2},
+  storage:{plate:10},depot:{plate:10,gear:5},lab:{plate:12,wire:8}};
+const costN=t=>Object.values(BCOST[t]||{}).reduce((a,b)=>a+b,0);
+const COST=Object.fromEntries(Object.keys(BCOST).map(k=>[k,costN(k)]));
+const canAfford=c=>Object.entries(c).every(([k,n])=>(S.stock[k]||0)>=n);
+const missing=c=>{const e=Object.entries(c).find(([k,n])=>(S.stock[k]||0)<n);return e&&[e[0],e[1]-(S.stock[e[0]]||0)];};
+function payC(c,m){for(const k in c)S.stock[k]=(S.stock[k]||0)-c[k]*(m||1);}
+function gainC(c,m){for(const k in c)S.stock[k]=(S.stock[k]||0)+c[k]*(m||1);}
+const LAB_TIME=1.5,LAB_CAP=40;
 const ALL_TOOLS=['belt','miner','smelter','assembler','splitter','tunnel','storage','delete','inspect'];
 const STORE_CAP=60;
 let CARRY=0,STEP_TOL=0;
@@ -50,10 +67,11 @@ const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[6,['lens
 const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4],gear:[8,5.5],circuit:[8,6.5],lens:[6,7],motor:[5,11],optic:[5,12],robot:[3,22]};
 const MINER_TIME=1.6, MAX_ORDERS=3;
 const UPG=[
-  {id:'belt',name:'Belt speed',desc:'+25% belt speed & throughput',base:150},
-  {id:'miner',name:'Drill speed',desc:'+25% ore output',base:120},
-  {id:'machine',name:'Machine speed',desc:'+25% smelt & assemble speed',base:180},
+  {id:'belt',name:'Belt speed',desc:'+25% belt throughput'},
+  {id:'miner',name:'Drill speed',desc:'+25% ore output'},
+  {id:'machine',name:'Machine speed',desc:'+25% machine speed'},
 ];
+function upgCostAt(lv){const c={pack1:8*(lv+1)};if(lv>=2)c.pack2=4*(lv-1);if(lv>=4)c.pack3=3*(lv-3);return c;}
 const NEW_PIECE={ // shown behind (i) in briefings
   miner:'Place on ore. Drag from it to aim the <b>arrow</b>.',
   assembler:'Combines parts into one <b>recipe</b>.',
@@ -66,39 +84,39 @@ const NEW_PIECE={ // shown behind (i) in briefings
 // ---------- long haul ----------
 const LH={W:42,H:42,P:6};
 const UPKEEP={miner:1,smelter:2,assembler:4,splitter:.5,tunnel:.5,sorter:.5,depot:2}; // $ per minute
-// Research tree: pay the cash to start, then ship the listed items; they go to research instead of being sold.
+// Research tree: choose a project, then feed research packs into Labs to complete it.
 const RESEARCH=[
-  {id:'splitter',name:'Splitters',desc:'Share and filter belts',cost:150,need:{plate:20},req:[],tier:0,col:0},
-  {id:'quartz',name:'Quartz smelting',desc:'Quartz → glass',cost:150,need:{wire:20},req:[],tier:0,col:1},
-  {id:'assembler',name:'Assemblers',desc:'Assemblers + gears',cost:250,need:{plate:30},req:[],tier:0,col:2},
-  {id:'tunnel',name:'Tunnels',desc:'Pass under anything',cost:300,need:{plate:40},req:['splitter'],tier:1,col:0},
-  {id:'storage',name:'Storage bins',desc:'Buffer 60 items',cost:200,need:{wire:30},req:['tunnel'],tier:2,col:0},
-  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire',cost:500,need:{gear:25},req:['assembler'],tier:1,col:2},
-  {id:'depot',name:'Depots',desc:'Sell from anywhere',cost:400,need:{plate:30,wire:30},req:['storage'],tier:3,col:0},
-  {id:'lens',name:'Lenses',desc:'2 glass + wire',cost:900,need:{glass:30,circuit:10},req:['quartz','circuit'],tier:2,col:1},
-  {id:'motor',name:'Motors',desc:'Gear + circuit',cost:1500,need:{circuit:20,gear:20},req:['circuit'],tier:2,col:2},
-  {id:'optic',name:'Optic arrays',desc:'Lens + circuit',cost:3000,need:{lens:15,motor:10},req:['lens','motor'],tier:3,col:1.5},
-  {id:'robot',name:'Robots',desc:'Motor + optic · $110 each',cost:6000,need:{optic:10,motor:10},req:['optic'],tier:4,col:1.5},
+  {id:'splitter',name:'Splitters',desc:'Share and filter belts',cost:{pack1:10},req:[],tier:0,col:0},
+  {id:'quartz',name:'Quartz smelting',desc:'Quartz → glass',cost:{pack1:10},req:[],tier:0,col:1},
+  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire · unlocks Logic Data',cost:{pack1:15},req:[],tier:0,col:2},
+  {id:'tunnel',name:'Tunnels',desc:'Pass under anything',cost:{pack1:20},req:['splitter'],tier:1,col:0},
+  {id:'lens',name:'Lenses',desc:'2 glass + wire',cost:{pack1:20,pack2:10},req:['quartz','circuit'],tier:1,col:1},
+  {id:'motor',name:'Motors',desc:'Gear + circuit',cost:{pack1:20,pack2:10},req:['circuit'],tier:1,col:2},
+  {id:'storage',name:'Storage bins',desc:'Buffer 60 items',cost:{pack1:25},req:['tunnel'],tier:2,col:0},
+  {id:'optic',name:'Optic arrays',desc:'Lens + circuit · unlocks Optic Data',cost:{pack2:20,pack3:5},req:['lens','motor'],tier:2,col:1.5},
+  {id:'depot',name:'Depots',desc:'Deliver from anywhere',cost:{pack1:40},req:['storage'],tier:3,col:0},
+  {id:'robot',name:'Robots',desc:'Motor + optic',cost:{pack2:30,pack3:20},req:['optic'],tier:3,col:1.5},
 ];
 const MILESTONES=[
-  {item:'plate',n:50,bonus:100,msg:'Lights are on at Kessa Station. Head office wants wire next.'},
-  {item:'wire',n:50,bonus:150,msg:'Copper is flowing. Research quartz smelting when you can; the survey crews need glass.'},
-  {item:'glass',n:30,bonus:250,msg:'Glass is moving. Assemblers are next on the research list.'},
-  {item:'gear',n:40,bonus:400,msg:'The drill crews have gears again. Circuits are the next bottleneck.'},
-  {item:'circuit',n:40,bonus:700,msg:'Circuits online. You are running a proper factory now.'},
-  {item:'lens',n:25,bonus:1200,msg:'The survey team found richer ore further out. Buy land to reach it.'},
-  {item:'motor',n:20,bonus:2500,msg:'Motors for the haulers. Head office has started talking about robots.'},
-  {item:'optic',n:15,bonus:4000,msg:'Optic arrays shipped. One step left before robots.'},
-  {item:'robot',n:10,bonus:10000,msg:'The first robots are walking off the line. Now scale it.'},
-  {item:'robot',n:100,bonus:50000,msg:'100 robots. Kessa Station is the best-run outpost in the company.'},
+  {item:'plate',n:50,bonus:{plate:15,wire:10},msg:'Lights are on at Kessa Station. Head office wants wire next.'},
+  {item:'wire',n:50,bonus:{plate:20,wire:15},msg:'Copper is flowing. Research quartz smelting when you can; the survey crews need glass.'},
+  {item:'glass',n:30,bonus:{plate:30,wire:20,pack1:5},msg:'Glass is moving. Assemblers are next on the research list.'},
+  {item:'gear',n:40,bonus:{plate:40,wire:30,pack1:10},msg:'The drill crews have gears again. Circuits are the next bottleneck.'},
+  {item:'circuit',n:40,bonus:{plate:60,wire:40,pack1:15},msg:'Circuits online. You are running a proper factory now.'},
+  {item:'lens',n:25,bonus:{plate:80,wire:60,pack2:5},msg:'The survey team found richer ore further out. Buy land to reach it.'},
+  {item:'motor',n:20,bonus:{plate:100,wire:80,pack2:10},msg:'Motors for the haulers. Head office has started talking about robots.'},
+  {item:'optic',n:15,bonus:{plate:150,wire:100,pack2:15},msg:'Optic arrays shipped. One step left before robots.'},
+  {item:'robot',n:10,bonus:{plate:200,wire:150,pack3:10},msg:'The first robots are walking off the line. Now scale it.'},
+  {item:'robot',n:100,bonus:{plate:500,wire:400,pack3:30},msg:'100 robots. Kessa Station is the best-run outpost in the company.'},
 ];
-function lhTools(){return ['belt','miner','smelter'].concat(['assembler','splitter','tunnel','storage','depot'].filter(t=>S.res.has(t)),['delete','inspect']);}
-function lhRecipes(){return ALL_RECIPES.filter(k=>k==='gear'?S.res.has('assembler'):S.res.has(k));}
+function lhTools(){return ['belt','miner','smelter','assembler','lab'].concat(['splitter','tunnel','storage','depot'].filter(t=>S.res.has(t)),['delete','inspect']);}
+function lhRecipes(){const r=['gear','pack1'];for(const k of ['circuit','lens','motor','optic','robot'])if(S.res.has(k))r.push(k);
+  if(S.res.has('circuit'))r.push('pack2');if(S.res.has('optic'))r.push('pack3');return r;}
 function lhCanMake(i){return i==='plate'||i==='wire'||(i==='glass'&&S.res.has('quartz'))||S.recipes.includes(i);}
 const plotOf=(x,y)=>[Math.floor(x/LH.P),Math.floor(y/LH.P)];
 function owns(x,y){if(S.mode!=='lh')return true;const [a,b]=plotOf(x,y);return S.owned.has(a+','+b);}
 function buyable(a,b){if(S.owned.has(a+','+b))return false;return [[1,0],[-1,0],[0,1],[0,-1]].some(([u,v])=>S.owned.has((a+u)+','+(b+v)));}
-const plotCost=()=>Math.round(150*Math.pow(1.45,S.bought)/10)*10;
+const plotCost=()=>({plate:Math.round(15*Math.pow(1.4,S.bought)),wire:Math.round(8*Math.pow(1.4,S.bought))});
 const fmtMoney=v=>v>=10000?(v/1000).toFixed(v>=100000?0:1)+'k':String(Math.floor(v));
 
 // ---------- campaign ----------
@@ -107,35 +125,35 @@ const LEVELS=[
   {name:'First Light',w:11,h:16,hub:[4,7],
    brief:'One iron seam. Drill, smelter, belt to the hub.',
    patches:[['iron',2,2,5],['iron',8,13,4],['copper',9,3,3]],rocks:7,ridges:[],
-   quota:{plate:20},budget:120,tools:['belt','miner','smelter'],recipes:[],par:{time:20,cost:45},limit:300,newp:'miner'},
+   quota:{plate:20},stock:{plate:20,ironOre:14},tools:['belt','miner','smelter'],recipes:[],par:{time:20,cost:22},limit:300,newp:'miner'},
   {name:'Copper Run',w:11,h:16,hub:[4,7],
    brief:'Plate and wire. Two ores, two lines.',
    patches:[['iron',2,3,5],['copper',8,3,5],['copper',2,13,4],['iron',8,13,4]],rocks:9,ridges:[],
-   quota:{plate:25,wire:25},budget:180,tools:['belt','miner','smelter'],recipes:[],par:{time:28,cost:90},limit:300},
+   quota:{plate:25,wire:25},stock:{plate:36,ironOre:20},tools:['belt','miner','smelter'],recipes:[],par:{time:28,cost:45},limit:300},
   {name:'Gear Works',w:11,h:16,hub:[4,7],
    brief:'Gears eat two plates each. Feed them well.',
    patches:[['iron',1,2,6],['iron',9,13,5],['copper',9,2,4],['quartz',1,14,3]],rocks:9,ridges:[],
-   quota:{gear:16},budget:260,tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear'],par:{time:32,cost:95},limit:360,newp:'assembler'},
+   quota:{gear:16},stock:{plate:50,wire:12,ironOre:24},tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear'],par:{time:32,cost:48},limit:360,newp:'assembler'},
   {name:'Under the Ridge',w:11,h:16,hub:[4,7],
    brief:'Ridges split the map. Tunnel under them.',
    patches:[['iron',2,1,5],['copper',8,1,5],['copper',2,14,4],['iron',8,14,4]],rocks:3,ridges:[[0,4,10,4],[0,12,10,12]],
-   quota:{circuit:12},budget:340,tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit'],par:{time:30,cost:140},limit:360,newp:'tunnel'},
+   quota:{circuit:12},stock:{plate:64,wire:20,ironOre:30},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit'],par:{time:30,cost:70},limit:360,newp:'tunnel'},
   {name:'Glassworks',w:11,h:16,hub:[4,7],
    brief:'Lenses need glass. Quartz smelts slowly.',
    patches:[['quartz',2,13,5],['copper',9,13,4],['iron',1,2,5],['quartz',9,2,4]],rocks:10,ridges:[],
-   quota:{lens:10,glass:10},budget:360,tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens'],par:{time:28,cost:135},limit:360},
+   quota:{lens:10,glass:10},stock:{plate:70,wire:26,ironOre:30},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens'],par:{time:28,cost:68},limit:360},
   {name:'Sorting Line',w:11,h:16,hub:[4,11],
    brief:'One narrow pass. Mix, then sort with filters.',
    patches:[['iron',2,1,6],['copper',8,1,6]],rocks:0,ridges:[[0,3,4,3],[6,3,10,3],[0,4,4,4],[6,4,10,4],[0,5,4,5],[6,5,10,5],[0,6,4,6],[6,6,10,6],[0,7,4,7],[6,7,10,7]],
-   quota:{motor:8},budget:480,tools:ALL_TOOLS,recipes:['gear','circuit','motor'],par:{time:45,cost:290},limit:420,newp:'filter'},
+   quota:{motor:8},stock:{plate:90,wire:32,ironOre:40},tools:ALL_TOOLS,recipes:['gear','circuit','motor'],par:{time:45,cost:145},limit:420,newp:'filter'},
   {name:'Clear Sight',w:11,h:16,hub:[4,7],
    brief:'Motors and optics share circuits. Plan one line.',
    patches:[['iron',1,2,6],['copper',9,2,5],['quartz',1,13,5],['copper',9,13,5],['iron',5,15,3]],rocks:10,ridges:[],
-   quota:{optic:6,motor:6},budget:700,tools:ALL_TOOLS,recipes:ALL_RECIPES.filter(r=>r!=='robot'),par:{time:70,cost:520},limit:480},
+   quota:{optic:6,motor:6},stock:{plate:120,wire:44,ironOre:44},tools:ALL_TOOLS,recipes:ALL_RECIPES.filter(r=>r!=='robot'),par:{time:70,cost:260},limit:480},
   {name:'Kessa Prime',w:11,h:16,hub:[4,7],
    brief:'Robots. Find the slowest line and fix it.',
    patches:[['iron',1,1,6],['iron',9,14,5],['copper',9,1,6],['copper',1,14,5],['quartz',1,7,4],['quartz',9,8,4]],rocks:8,ridges:[],
-   quota:{robot:5},budget:1000,tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:80,cost:750},limit:600},
+   quota:{robot:5},stock:{plate:160,wire:60,ironOre:56},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:80,cost:375},limit:600},
 ];
 function loadCamp(){try{return JSON.parse(localStorage.getItem('throughput-camp'))||{};}catch(e){return {};}}
 function saveCamp(d){try{localStorage.setItem('throughput-camp',JSON.stringify(d));}catch(e){}cloudPush();}
@@ -159,6 +177,7 @@ const CATS=[
   {id:'smelt',name:'Smelted',color:'var(--cat-smelt)',shape:'square',items:['plate','wire','glass']},
   {id:'part',name:'Parts',color:'var(--cat-part)',shape:'hex',items:['gear','circuit','lens']},
   {id:'adv',name:'Advanced',color:'var(--cat-adv)',shape:'diamond',items:['motor','optic','robot']},
+  {id:'res',name:'Research',color:'var(--info)',shape:'round',items:['pack1','pack2','pack3']},
 ];
 const CAT_OF={};for(const c of CATS)for(const i of c.items)CAT_OF[i]=c.id;
 function drawItem(c,t,x,y,r){
@@ -168,7 +187,12 @@ function drawItem(c,t,x,y,r){
   const path=pts=>{c.beginPath();pts.forEach(([a,b],i)=>i?c.lineTo(a*r,b*r):c.moveTo(a*r,b*r));c.closePath();};
   const body=()=>{c.fillStyle=it.color;c.fill();c.lineWidth=Math.max(1,r*.14);c.strokeStyle='rgba(0,0,0,.55)';c.stroke();};
   const shine=()=>{c.save();c.clip();c.fillStyle='rgba(255,255,255,.28)';c.beginPath();c.ellipse(-r*.35,-r*.55,r*.75,r*.38,-.5,0,7);c.fill();c.restore();};
-  if(cat==='ore'){
+  if(cat==='res'){ // flask silhouette, tier shown by dots
+    c.beginPath();c.moveTo(-.28*r,-.95*r);c.lineTo(.28*r,-.95*r);c.lineTo(.28*r,-.35*r);c.lineTo(.85*r,.6*r);c.quadraticCurveTo(.95*r,.95*r,.6*r,.95*r);c.lineTo(-.6*r,.95*r);c.quadraticCurveTo(-.95*r,.95*r,-.85*r,.6*r);c.lineTo(-.28*r,-.35*r);c.closePath();
+    c.fillStyle=it.color;c.fill();c.lineWidth=Math.max(1,r*.14);c.strokeStyle='rgba(0,0,0,.55)';c.stroke();
+    const tier=+t.slice(4);c.fillStyle=ink;for(let k=0;k<tier;k++){c.beginPath();c.arc((k-(tier-1)/2)*r*.36,r*.45,r*.12,0,7);c.fill();}
+    c.fillStyle='rgba(255,255,255,.35)';c.fillRect(-.18*r,-.85*r,.12*r,.45*r);
+  }else if(cat==='ore'){
     path([[-.82,-.18],[-.42,-.82],[.3,-.78],[.86,-.12],[.62,.72],[-.18,.86],[-.86,.42]]);body();
     c.save();path([[-.82,-.18],[-.42,-.82],[.3,-.78],[.86,-.12],[.62,.72],[-.18,.86],[-.86,.42]]);shine();
     if(t==='quartz'){c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=Math.max(1,r*.12);c.beginPath();c.moveTo(-r*.1,-r*.6);c.lineTo(r*.15,r*.1);c.lineTo(-r*.05,r*.6);c.stroke();}
@@ -290,7 +314,7 @@ const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const DPR=Math.min(2,window.devicePixelRatio||1);
 const isPortrait=()=>window.innerHeight>window.innerWidth*1.1;
 function baseState(){
-  return {bs:[],money:250,strikes:0,maxStrikes:3,completed:0,earned:0,time:0,orders:[],nextOrder:40,oid:0,
+  return {bs:[],stock:{plate:30,wire:12,ironOre:20},strikes:0,maxStrikes:3,completed:0,earned:0,time:0,orders:[],nextOrder:40,oid:0,
      upg:{belt:0,miner:0,machine:0},pr:0,introduced:new Set(),paused:true,speed:1,over:false,floats:[],shake:0,
      tools:ALL_TOOLS,recipes:ALL_RECIPES,fx:[],hubPulse:0,bad:null};
 }
@@ -307,7 +331,7 @@ function newShift(o){
   if(o){W=o.W;H=o.H;}else if(isPortrait()){W=12;H=18;}else{W=24;H=15;}
   HX=Math.floor(W/2)-1;HY=Math.floor(H/2)-1;
   const seed=o?o.seed:(Math.random()*1e9)|0;R=rng(seed);
-  S=baseState();S.mode='shift';S.seed=seed;S.grid=genShiftMap();
+  S=baseState();S.mode='shift';S.seed=seed;S.grid=genShiftMap();S.tools=ALL_TOOLS.slice(0,7).concat(['lab'],ALL_TOOLS.slice(7));S.recipes=ALL_RECIPES.concat(PACKS);
   addOrder('plate',10,120);S.introduced.add('plate');
   finishSetup();
 }
@@ -322,7 +346,9 @@ function newLongHaul(data){
   S.upg=data?data.upg:{belt:0,miner:0,machine:0};
   S.shipped=data?data.shipped:{};S.ms=data?data.ms:0;
   S.contracts=data?data.contracts:[];S.nextContract=data?data.nextContract:40;
-  S.money=data?data.money:300;S.time=data?data.time:0;S.inc=0;S.earnAcc=0;S.upkeep=0;
+  S.stock=data&&data.stock?data.stock:data?{plate:40+Math.round((data.money||0)/4),wire:20,ironOre:30}:{plate:40,wire:20,ironOre:30};
+  S.time=data?data.time:0;
+  if(S.resActive&&!Object.keys(S.resActive.got||{}).every(k=>PACKS.includes(k)))S.resActive.got={};
   S.msg=data?data.msg:'Head office has handed you Kessa Station. Ship 50 iron plates to get the lights back on.';
   S.tools=lhTools();S.recipes=lhRecipes();
   if(data){cam.x=data.cam.x;cam.y=data.cam.y;cam.z=data.cam.z;}else cam.z=1;
@@ -338,7 +364,7 @@ function newLongHaul(data){
 }
 function lhSave(){
   if(!S||S.mode!=='lh')return;
-  const d={v:1,seed:S.seed,money:S.money,owned:[...S.owned],bought:S.bought,res:[...S.res],upg:S.upg,shipped:S.shipped,ms:S.ms,
+  const d={v:2,seed:S.seed,stock:S.stock,owned:[...S.owned],bought:S.bought,res:[...S.res],upg:S.upg,shipped:S.shipped,ms:S.ms,
     contracts:S.contracts,nextContract:S.nextContract,resActive:S.resActive,time:S.time,saved:Date.now(),cam:{x:cam.x,y:cam.y,z:cam.z},msg:S.msg,
     bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&b.filters.some(Boolean)?b.filters:0)])};
   try{localStorage.setItem('throughput-lh',JSON.stringify(d));}catch(e){}
@@ -350,7 +376,7 @@ function newLevel(i,land){
   const L=LEVELS[i];if(land==null)land=!isPortrait();
   S=baseState();S.mode='camp';S.level=i;S.land=land;
   S.grid=genLevelMap(L,land);
-  S.money=L.budget;S.tools=L.tools.concat(['delete','inspect']);S.recipes=L.recipes;S.limit=L.limit;
+  S.stock=Object.assign({},L.stock);S.tools=L.tools.concat(['delete','inspect']);S.recipes=L.recipes;S.limit=L.limit;
   S.orders=Object.entries(L.quota).map(([item,qty],k)=>({id:k,item,qty,got:0}));
   finishSetup();
 }
@@ -359,7 +385,7 @@ const minerMult=()=>1+.25*S.upg.miner;
 const machMult=()=>1+.25*S.upg.machine;
 const level=()=>S.completed+Math.floor(S.time/150);
 const cell=(x,y)=>(x>=0&&y>=0&&x<W&&y<H)?S.grid[y][x]:null;
-const buildCost=()=>S.bs.reduce((a,b)=>a+COST[b.type],0);
+const buildCost=()=>S.bs.reduce((a,b)=>a+costN(b.type),0);
 
 function makeBuilding(type,x,y,dir){
   const b={type,x,y,dir,util:0,born:NOW()};
@@ -368,6 +394,7 @@ function makeBuilding(type,x,y,dir){
   if(type==='splitter')b.filters=Array.isArray(splitTpl)?splitTpl.slice():[null,null,null,null];
   if(type==='tunnel'){b.role='in';b.partner=null;b.dist=1;}
   if(type==='storage')b.store=[];
+  if(type==='lab'){b.packs={};b.timer=0;}
   if(type==='miner'){b.timer=0;b.outQ=[];b.ore=ORE[S.grid[y][x].t];}
   if(type==='smelter'){b.inQ=[];b.cur=null;b.timer=0;b.outQ=[];}
   if(type==='assembler'){b.recipe=recipe;b.inv={};b.working=false;b.timer=0;b.outQ=[];}
@@ -380,8 +407,8 @@ function canPlace(x,y,type){
   if(type==='miner'&&!ORE[c.t])return false;
   const e=c.b;
   if(e){if(e.type==='hub')return false;if(e.type===type)return true;if(!LIGHT(e.type))return false;}
-  const refund=e?COST[e.type]:0;
-  return S.money+refund>=COST[type];
+  const need=Object.assign({},BCOST[type]);if(e)for(const k in BCOST[e.type])need[k]=(need[k]||0)-BCOST[e.type][k];
+  return Object.entries(need).every(([k,n])=>n<=0||(S.stock[k]||0)>=n);
 }
 
 // ---------- undo history: one entry per gesture ----------
@@ -393,18 +420,19 @@ function endOp(){if(curOps&&curOps.length){hist.push(curOps);if(hist.length>60)h
 function undo(){
   if(S.over)return;
   const ops=hist.pop();if(!ops){updateUndo();return;}
-  let need=0;
+  const need={};
   for(const o of ops){const cur=cell(o.x,o.y).b;if(cur&&cur.type==='hub')continue;
     const same=cur&&o.before&&cur.type===o.before.type;
-    if(!same){if(cur)need-=COST[cur.type];if(o.before)need+=COST[o.before.type];}}
-  if(need>S.money){hist.push(ops);notify('coin','Need $'+Math.ceil(need)+' to undo','bad');UI.sound('bad');updateUndo();return;}
+    if(!same){if(cur)for(const k in BCOST[cur.type])need[k]=(need[k]||0)-BCOST[cur.type][k];if(o.before)for(const k in BCOST[o.before.type])need[k]=(need[k]||0)+BCOST[o.before.type][k];}}
+  const short=Object.entries(need).find(([k,n])=>n>0&&(S.stock[k]||0)<n);
+  if(short){hist.push(ops);notify(ICON[short[0]],`Need ${short[1]} ${ITEMS[short[0]].name} to undo`,'bad');UI.sound('bad');updateUndo();return;}
   for(const o of ops.slice().reverse()){
     const c=cell(o.x,o.y),cur=c.b,bf=o.before;if(cur&&cur.type==='hub')continue;
     if(cur&&bf&&cur.type===bf.type){cur.dir=bf.dir;
       if(bf.type==='assembler'&&cur.recipe!==bf.recipe){cur.recipe=bf.recipe;cur.inv={};cur.working=false;cur.timer=0;}
       if(bf.type==='splitter')cur.filters=bf.filters.slice();continue;}
     if(cur)remove(o.x,o.y);
-    if(bf){const b=makeBuilding(bf.type,o.x,o.y,bf.dir);if(bf.type==='assembler')b.recipe=bf.recipe;if(bf.type==='splitter')b.filters=bf.filters.slice();c.b=b;S.bs.push(b);S.money-=COST[bf.type];}
+    if(bf){const b=makeBuilding(bf.type,o.x,o.y,bf.dir);if(bf.type==='assembler')b.recipe=bf.recipe;if(bf.type==='splitter')b.filters=bf.filters.slice();c.b=b;S.bs.push(b);payC(BCOST[bf.type]);}
   }
   relink();updateUndo();updateUI();
 }
@@ -420,13 +448,13 @@ function place(x,y,type,dir){
     relink();return true;
   }
   if(e)remove(x,y);
-  const b=makeBuilding(type,x,y,dir);c.b=b;S.bs.push(b);S.money-=COST[type];
+  const b=makeBuilding(type,x,y,dir);c.b=b;S.bs.push(b);payC(BCOST[type]);
   relink();
   return true;
 }
 function remove(x,y){
   const c=cell(x,y);if(!c||!c.b||c.b.type==='hub')return false;
-  record(x,y);const b=c.b;c.b=null;S.bs.splice(S.bs.indexOf(b),1);S.money+=COST[b.type];relink();S.fx.push({b:Object.assign({},b,{item:null,items:[],store:[]}),t:NOW()});if(sel===b)sel=null;return true;
+  record(x,y);const b=c.b;c.b=null;S.bs.splice(S.bs.indexOf(b),1);gainC(BCOST[b.type]);relink();S.fx.push({b:Object.assign({},b,{item:null,items:[],store:[]}),t:NOW()});if(sel===b)sel=null;return true;
 }
 // pair tunnels: each entrance links to the next tunnel ahead (same direction, within range)
 function relink(){
@@ -454,6 +482,7 @@ function accept(b,t,md){
     case 'assembler': {if(md===(b.dir+2)%4)return false;const need=RECIPES[b.recipe].in[t];if(!need||(b.inv[t]||0)>=need*2)return false;b.inv[t]=(b.inv[t]||0)+1;return true;}
     case 'hub': case 'depot': deliver(t); return true;
     case 'storage': if(md===(b.dir+2)%4||b.store.length>=STORE_CAP)return false; b.store.push(t); return true;
+    case 'lab': {if(!PACKS.includes(t))return false;if((b.packs[t]||0)>=LAB_CAP/2)return false;b.packs[t]=(b.packs[t]||0)+1;return true;}
   }
   return false;
 }
@@ -501,6 +530,11 @@ function step(dt){
           else{b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;if(push(b,b.item.t,b.dir))b.item=null;}}
         }
         break;
+      case 'lab':{
+        const a=S.resActive,need=a?resCost(a.id):null;
+        const k=need&&PACKS.find(p=>(b.packs[p]||0)>0&&(a.got[p]||0)<(need[p]||0));
+        if(k){busy=1;b.timer+=dt*am;if(b.timer>=LAB_TIME){b.timer=0;b.packs[k]--;a.got[k]=(a.got[k]||0)+1;if(!resLeft(a))completeResearch();}}else b.timer=0;
+        b.util+=(busy-b.util)*uk;break;}
       case 'storage':
         if(b.store.length){ // send the oldest item that the next tile will take, so one stuck type can't block the rest
           const tried=new Set();
@@ -542,8 +576,6 @@ function step(dt){
   if(S.shake>0)S.shake-=dt;
 }
 function lhStep(dt,up){
-  S.upkeep=up;S.money=Math.max(0,S.money-up/60*dt);
-  S.inc+=(S.earnAcc/dt*60-S.inc)*Math.min(1,dt/30);S.earnAcc=0;
   for(let i=S.contracts.length-1;i>=0;i--){const o=S.contracts[i];o.left-=dt;
     if(o.left<=0){S.contracts.splice(i,1);notify(ICON[o.item],'Contract expired');}}
   if(S.contracts.length<2){S.nextContract-=dt;if(S.nextContract<=0){genContract();S.nextContract=45;}}
@@ -555,30 +587,30 @@ function genContract(){
   const [bq,ut]=OBASE[item];
   const qty=Math.max(3,Math.round(bq*2*(1+S.ms*.3)*(.8+Math.random()*.4)));
   const time=Math.round(120+qty*ut*1.2);
-  S.contracts.push({item,qty,got:0,left:time,total:time,bonus:Math.round(ITEMS[item].value*qty*1.2+40)});
+  const b=Math.round(ITEMS[item].value*qty*.25)+6;
+  S.contracts.push({item,qty,got:0,left:time,total:time,bonus:{plate:b,wire:Math.round(b*.6),pack1:Math.max(2,Math.round(qty/3))}});
 }
-function resNeedLeft(a){const x=RESEARCH.find(y=>y.id===a.id);return Object.entries(x.need).reduce((s,[k,n])=>s+Math.max(0,n-(a.got[k]||0)),0);}
-function resProgress(a){const x=RESEARCH.find(y=>y.id===a.id);const tot=Object.values(x.need).reduce((s,n)=>s+n,0);return 1-resNeedLeft(a)/tot;}
+function bundleHTML(c,cls){return Object.entries(c).filter(([k,n])=>n>0).map(([k,n])=>`<span class="bundle${cls?' '+cls:''}">${itemImg(k)}${fmtMoney(n)}</span>`).join('');}
+function bundleText(c){return Object.entries(c).filter(([k,n])=>n>0).map(([k,n])=>`+${n} ${ITEMS[k].name}`).join(', ');}
+function resCost(id){if(id.startsWith('up:'))return upgCostAt(S.upg[id.slice(3)]);const x=RESEARCH.find(y=>y.id===id);return x?x.cost:{};}
+function resLeft(a){return Object.entries(resCost(a.id)).reduce((s,[k,n])=>s+Math.max(0,n-(a.got[k]||0)),0);}
+function resProgress(a){const tot=Object.values(resCost(a.id)).reduce((s,n)=>s+n,0);return tot?1-resLeft(a)/tot:1;}
+const resNeedLeft=resLeft;
 function lhDeliver(t){
   S.shipped[t]=(S.shipped[t]||0)+1;
-  const a=S.resActive;
-  if(a){const x=RESEARCH.find(y=>y.id===a.id),need=x&&x.need[t];
-    if(need&&(a.got[t]||0)<need){a.got[t]=(a.got[t]||0)+1;if(!resNeedLeft(a))completeResearch();return;}}
-  const v=ITEMS[t].value;S.money+=v;S.earnAcc+=v;
   let c=null;for(const o of S.contracts)if(o.item===t&&o.got<o.qty&&(!c||o.left<c.left))c=o;
-  if(c){c.got++;if(c.got>=c.qty){S.money+=c.bonus;S.earnAcc+=c.bonus;S.contracts.splice(S.contracts.indexOf(c),1);
-    notify(ICON[t],'+$'+fmtMoney(c.bonus)+' contract','good');UI.sound('coin');float(HX+1,HY,'+$'+fmtMoney(c.bonus),PAL.good,1.6);S.nextContract=Math.min(S.nextContract,20);}}
+  if(c){c.got++;if(c.got>=c.qty){gainC(c.bonus);S.contracts.splice(S.contracts.indexOf(c),1);
+    notify(ICON[t],'Contract done','good');UI.sound('coin');float(HX+1,HY,'+bonus',PAL.good,1.6);S.nextContract=Math.min(S.nextContract,20);}}
   const m=MILESTONES[S.ms];
-  if(m&&(S.shipped[m.item]||0)>=m.n){S.ms++;S.money+=m.bonus;S.msg=m.msg;
-    notify('trophy','Milestone · +$'+fmtMoney(m.bonus),'accent');UI.sound('win');}
+  if(m&&(S.shipped[m.item]||0)>=m.n){S.ms++;gainC(m.bonus);S.msg=m.msg;
+    notify('trophy','Milestone reached','accent');UI.sound('win');}
 }
 function deliver(t){
-  S.hubPulse=NOW();UI.sound('deliver');
+  S.hubPulse=NOW();UI.sound('deliver');S.stock[t]=(S.stock[t]||0)+1;
   if(S.mode==='lh'){lhDeliver(t);return;}
   if(S.mode==='camp'){
     const q=S.orders.find(o=>o.item===t&&o.got<o.qty);
-    if(q){q.got++;S.money+=ITEMS[t].value;if(S.orders.every(o=>o.got>=o.qty))levelWin();}
-    else S.money+=ITEMS[t].value*.2;
+    if(q){q.got++;if(S.orders.every(o=>o.got>=o.qty))levelWin();}
     return;
   }
   let best=null;
@@ -586,14 +618,15 @@ function deliver(t){
   if(best){
     best.got++;
     if(best.got>=best.qty){
-      S.orders.splice(S.orders.indexOf(best),1);S.completed++;S.money+=best.reward;S.earned+=best.reward;
-      notify(ICON[t],'Order done · +$'+best.reward,'good');UI.sound('coin');float(HX+1,HY,'+$'+best.reward,PAL.good,1.6);
+      S.orders.splice(S.orders.indexOf(best),1);S.completed++;gainC(best.reward);
+      notify(ICON[t],'Order done','good');UI.sound('coin');float(HX+1,HY,'+bonus',PAL.good,1.6);
       if(S.orders.length<MAX_ORDERS)S.nextOrder=Math.min(S.nextOrder,6);
     }
-  }else{const v=ITEMS[t].value*.2;S.money+=v;S.earned+=v;}
+  }
+  S.earned++;
 }
 function addOrder(item,qty,time){
-  const lv=level();const reward=Math.round(ITEMS[item].value*qty*1.6+15+lv*3);
+  const lv=level(),b=Math.max(4,Math.round(ITEMS[item].value*qty*.2+lv));const reward={plate:b,wire:Math.round(b*.7)};
   S.orders.push({id:++S.oid,item,qty,got:0,left:time,total:time,reward});
 }
 function genOrder(){
@@ -702,7 +735,12 @@ function drawBuilding(c,b,time,preview){
     if(!preview){c.fillStyle='rgba(0,0,0,.55)';rr(c,px+8,py+T-12,T-16,4,2);c.fill();c.fillStyle=n>=STORE_CAP?PAL.bad:PAL['m-tunnel'];if(n){rr(c,px+8,py+T-12,Math.max(4,(T-16)*n/STORE_CAP),4,2);c.fill();}
       if(n){drawItem(c,b.store[0],cx,cy-3,7);c.fillStyle=PAL['text-1'];c.font=`700 9px ${FONT_UI}`;c.textAlign='right';c.textBaseline='top';c.fillText(n,px+T-6,py+5);}}
     c.lineWidth=1;return;}
-  if(b.type==='depot'){plate(c,px,py,PAL.hub,PAL.accent);c.fillStyle=PAL.accent;c.font=`700 18px ${FONT_DISPLAY}`;c.textAlign='center';c.textBaseline='middle';c.fillText('$',cx,cy+1);return;}
+  if(b.type==='lab'){plate(c,px,py,'#1d2f3d',PAL.info);
+    c.save();c.translate(cx,cy);c.strokeStyle=PAL.info;c.lineWidth=2.2;c.lineJoin='round';c.beginPath();c.moveTo(-4,-10);c.lineTo(4,-10);c.moveTo(-3,-10);c.lineTo(-3,-3);c.lineTo(-9,8);c.quadraticCurveTo(-10,11,-7,11);c.lineTo(7,11);c.quadraticCurveTo(10,11,9,8);c.lineTo(3,-3);c.lineTo(3,-10);c.stroke();
+    const n=b.packs?Object.values(b.packs).reduce((a,v)=>a+v,0):0;if(n||preview){c.fillStyle=PAL.info;c.globalAlpha*=.75;c.beginPath();c.moveTo(-7.5,6);c.lineTo(7.5,6);c.lineTo(8.5,9);c.quadraticCurveTo(9,10,7,10);c.lineTo(-7,10);c.quadraticCurveTo(-9,10,-8.5,9);c.fill();}c.restore();
+    if(!preview&&b.timer>0){c.fillStyle='rgba(0,0,0,.5)';rr(c,px+8,py+T-11,T-16,3.5,1.75);c.fill();c.fillStyle=PAL.info;rr(c,px+8,py+T-11,Math.max(3.5,(T-16)*Math.min(1,b.timer/LAB_TIME)),3.5,1.75);c.fill();}
+    return;}
+  if(b.type==='depot'){plate(c,px,py,PAL.hub,PAL.accent);c.strokeStyle=PAL.accent;c.lineWidth=2.4;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(cx,cy-9);c.lineTo(cx,cy+3);c.moveTo(cx-5,cy-2);c.lineTo(cx,cy+3);c.lineTo(cx+5,cy-2);c.moveTo(cx-9,cy+4);c.lineTo(cx-9,cy+9);c.lineTo(cx+9,cy+9);c.lineTo(cx+9,cy+4);c.stroke();return;}
   const col={miner:['m-drill','m-drill-edge'],smelter:['m-smelt','m-smelt-edge'],assembler:['m-asm','m-asm-edge']}[b.type];
   if(!col)return;
   plate(c,px,py,PAL[col[0]],PAL[col[1]]);
@@ -784,11 +822,12 @@ function render(){
         // label centered in the visible part of the plot, so it never clips at the screen edge
         const x0=Math.max(a*P,vx0),x1=Math.min((a+1)*P,vx1),y0=Math.max(b*P,vy0),y1=Math.min((b+1)*P,vy1);
         if(x1-x0<2.4||y1-y0<1.4)continue;
-        const mx=(x0+x1)/2*T,my=(y0+y1)/2*T,ok=S.money>=cost;
-        c.font=`700 17px ${FONT_DISPLAY}`;const w=c.measureText('$'+fmtMoney(cost)).width+40;
+        const mx=(x0+x1)/2*T,my=(y0+y1)/2*T,ok=canAfford(cost);
+        c.font=`700 15px ${FONT_DISPLAY}`;const ents=Object.entries(cost),seg=ents.map(([k,n])=>c.measureText(String(n)).width+26);const w=seg.reduce((a,b)=>a+b,0)+34;
         c.fillStyle='rgba(12,16,21,.9)';rr(c,mx-w/2,my-17,w,34,17);c.fill();c.strokeStyle=ok?PAL.accent:PAL['line-2'];c.lineWidth=1.5;c.stroke();
-        c.strokeStyle=ok?PAL.accent:PAL['text-2'];c.lineWidth=2;c.beginPath();c.moveTo(mx-w/2+14,my);c.lineTo(mx-w/2+24,my);c.moveTo(mx-w/2+19,my-5);c.lineTo(mx-w/2+19,my+5);c.stroke();
-        c.fillStyle=ok?PAL.accent:PAL['text-2'];c.textAlign='center';c.textBaseline='middle';c.fillText('$'+fmtMoney(cost),mx+8,my+1);
+        c.strokeStyle=ok?PAL.accent:PAL['text-2'];c.lineWidth=2;c.beginPath();c.moveTo(mx-w/2+12,my);c.lineTo(mx-w/2+22,my);c.moveTo(mx-w/2+17,my-5);c.lineTo(mx-w/2+17,my+5);c.stroke();
+        let px=mx-w/2+30;c.textAlign='left';c.textBaseline='middle';
+        for(let q=0;q<ents.length;q++){const [k,n]=ents[q];drawItem(c,k,px+8,my,7);c.fillStyle=(S.stock[k]||0)>=n?PAL.accent:PAL['text-2'];c.fillText(String(n),px+18,my+1);px+=seg[q];}
       }
     }
     c.lineWidth=1;
@@ -826,10 +865,11 @@ function makeGhost(x,y){
 // UI — composed only from design/ui.js components (see the throughput-design skill)
 // =========================================================================
 const $=id=>document.getElementById(id);
-const BUILD=['belt','miner','smelter','assembler','splitter','tunnel','storage','depot'];
+const BUILD=['belt','miner','smelter','assembler','splitter','tunnel','storage','lab','depot'];
 const ROTATABLE=['belt','miner','smelter','assembler','tunnel','storage'];
-const NAME={belt:'Belt',miner:'Drill',smelter:'Smelter',assembler:'Assembler',splitter:'Splitter',tunnel:'Tunnel',storage:'Storage',depot:'Depot',delete:'Remove',inspect:'Select',hub:'Hub'};
+const NAME={lab:'Lab',belt:'Belt',miner:'Drill',smelter:'Smelter',assembler:'Assembler',splitter:'Splitter',tunnel:'Tunnel',storage:'Storage',depot:'Depot',delete:'Remove',inspect:'Select',hub:'Hub'};
 const TOOL_INFO={
+  lab:'Feed it <b>data packs</b>. It turns them into research.',
   belt:'Drag to lay a line. <b>2 items</b> per tile.',
   miner:'Place on ore. Drag from it to aim the <b>arrow</b>.',
   smelter:'Ore in, plate / wire / glass out.',
@@ -856,7 +896,7 @@ function buildTools(){
     const t=TOOLS.find(x=>x.id===id);const locked=toolLocked(id);
     const art=id==='delete'?G('trash'):id==='inspect'?G('pointer'):`<img alt="" src="${toolIcon(id)}">`;
     const b=UI.h(`<button class="tool${id==='delete'?' tool--danger':''}${locked?' is-locked':''}" data-tool="${id}" aria-label="${NAME[id]}" ${locked?'style="opacity:.4"':''}>
-      ${art}<span class="lbl">${NAME[id]}</span>${t&&t.cost?`<span class="cost">$${t.cost}</span>`:''}${locked?`<span class="lock">${G('lock','glyph glyph--sm')}</span>`:''}<span class="kbd">${t?t.key:''}</span></button>`);
+      ${art}<span class="lbl">${NAME[id]}</span>${BCOST[id]?`<span class="cost">${Object.entries(BCOST[id]).slice(0,2).map(([k,n])=>`${n}<img alt="" src="${ICON[k]}">`).join('')}</span>`:''}${locked?`<span class="lock">${G('lock','glyph glyph--sm')}</span>`:''}<span class="kbd">${t?t.key:''}</span></button>`);
     let lp=0,lpFired=false;
     b.title=NAME[id]+(t?` (${t.key})`:'');
     b.addEventListener('pointerdown',()=>{lpFired=false;clearTimeout(lp);lp=setTimeout(()=>{lpFired=true;UI.haptic(12);UI.info(b,TOOL_INFO[id]);},450);});
@@ -897,6 +937,7 @@ function selStatus(b){
     case 'assembler':{if(b.outQ.length>=2)return['bad',`${G('jam')}Jammed`];if(b.working)return['good',busy];
       const miss=Object.entries(RECIPES[b.recipe].in).find(([k,n])=>(b.inv[k]||0)<n);return ['warn',`Needs ${miss?itemImg(miss[0]).replace('<img','<img style="width:14px;height:14px"'):''}`];}
     case 'storage':return [b.store.length>=STORE_CAP?'bad':'',`${G('grid')}${b.store.length}/${STORE_CAP}`];
+    case 'lab':{const n=Object.values(b.packs).reduce((a,v)=>a+v,0);return !S.resActive?['warn',`${G('flask')}No research`]:b.timer>0?['good',`${G('flask')}${Math.round(resProgress(S.resActive)*100)}%`]:['warn',`${G('warn')}Needs packs`];}
     case 'belt':return ['',`${b.items.length} item${b.items.length===1?'':'s'}`];
     case 'tunnel':return b.role==='out'?['','Exit']:b.partner?['good',`${G('check')}Linked`]:['bad',`${G('warn')}No exit`];
     case 'splitter':{const n=b.filters.filter(Boolean).length;return n?['',`${n} filter${n>1?'s':''}`]:['','Even split'];}
@@ -910,6 +951,7 @@ function detailHTML(b){
     case 'miner':return `${itemImg(b.ore,'')} <b>${f1(60/MINER_TIME*minerMult())}</b> ore/min max`;
     case 'smelter':return b.cur?`<b>${f1(60/SMELT[b.cur].time*am)}</b>/min max · queue ${b.inQ.length}/4`:`Queue ${b.inQ.length}/4`;
     case 'assembler':{const r=RECIPES[b.recipe];return `<b>${f1(60/r.time*am)}</b>/min max<div class="pop-row">${Object.entries(r.in).map(([k,v])=>`${itemImg(k)} ${b.inv[k]||0}/${v}`).join(' &nbsp; ')}</div>`;}
+    case 'lab':{const e=Object.entries(b.packs).filter(([k,n])=>n>0);return (e.length?`<div class="pop-row">${e.map(([k,v])=>`${itemImg(k)} ${v}`).join(' &nbsp; ')}</div>`:'Empty')+(S.resActive?'':'<div>Pick a project in the book</div>');}
     case 'storage':{const c={};for(const t of b.store)c[t]=(c[t]||0)+1;return Object.keys(c).length?`<div class="pop-row">${Object.entries(c).map(([k,v])=>`${itemImg(k)} ${v}`).join(' &nbsp; ')}</div>`:'Empty';}
     case 'belt':return `Up to <b>${f1(60*beltSpeed()/BGAP)}</b>/min`;
     default:return TOOL_INFO[b.type]||'';
@@ -1015,12 +1057,7 @@ function openSplitEditor(b){
 }
 
 // ---------- book (recipes, upgrades, research) ----------
-function upgCost(u){return S.mode==='lh'?400*Math.pow(2,S.upg[u.id]):Math.round(u.base*Math.pow(1.8,S.upg[u.id]));}
-function buyUpg(id){
-  if(id==='pr'){const cost=300*Math.pow(2,S.pr);if(S.money>=cost&&S.strikes>0){S.money-=cost;S.pr++;S.strikes--;}}
-  else{const u=UPG.find(u=>u.id===id),cost=upgCost(u);if(S.money>=cost){S.money-=cost;S.upg[id]++;if(S.mode==='lh')lhSave();}}
-  UI.sound('coin');updateUI();
-}
+function startUpgrade(id){if(S.resActive)return;S.resActive={id:'up:'+id,got:{}};notify('flask','Research started','info');UI.sound('confirm');if(S.mode==='lh')lhSave();updateUI();}
 function ratesHTML(){
   const mm=minerMult(),am=machMult(),drill=60/MINER_TIME*mm,belt=60*beltSpeed()/BGAP;
   const pl=(v,w)=>`${f1(v)} ${w}${f1(v)===1?'':'s'}`;
@@ -1033,13 +1070,15 @@ function ratesHTML(){
     h+=`<div class="row" style="cursor:default;min-height:60px"><span class="cell ins" style="background:none;min-height:0;padding:0;animation:none;flex-direction:row;gap:2px">${recipeInputs(k).replace(/<img /g,'<img style="width:20px;height:20px" ')}</span>${G('chev','glyph glyph--sm')}${itemImg(k).replace('<img','<img style="width:26px;height:26px"')}<span class="row__label">${ITEMS[k].name}<small>${needs}</small></span><span class="row__trail">${f1(per)}/min</span></div>`;}
   return h+'</div>';
 }
+function costChips(c,got){return `<span class="kv">${Object.entries(c).map(([k,n])=>`<span class="bundle">${itemImg(k)}${got?(got[k]||0)+'/':''}${n}</span>`).join('')}</span>`;}
 function upgradesHTML(){
-  let h='<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],cost=upgCost(u);const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
-    return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<small>Level ${lv} · +25% each</small></span><button class="btn btn--secondary btn--buy" data-u="${u.id}" ${S.money<cost?'disabled':''}>${G('coin')}$${fmtMoney(cost)}</button></div>`;}).join('');
-  if(S.mode==='shift'){const cost=300*Math.pow(2,S.pr);h+=`<div class="row">${G('flag')}<span class="row__label">Win back reputation<small>Restores one missed order</small></span><button class="btn btn--secondary btn--buy" data-u="pr" ${S.money<cost||!S.strikes?'disabled':''}>${G('coin')}$${fmtMoney(cost)}</button></div>`;}
-  return h+'</div>';
+  const a=S.resActive;
+  return '<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
+    return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name} <span class="lvl-tag">Lv ${lv}</span><small>${costChips(c,act?a.got:null)}</small></span>
+      ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Research</button>`}</div>`;}).join('')+'</div>'
+    +(S.bs.some(b=>b.type==='lab')?'':`<p class="lede" style="text-align:center">${G('flask','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px"')} Build a Lab and feed it data packs</p>`);
 }
-function resArt(id){return ITEMS[id]?ICON[id]:id==='quartz'?ICON.glass:TOOLS.find(t=>t.id===id)?toolIcon(id):ICON.gear;}
+function resArt(id){if(id.startsWith('up:'))return toolIcon({belt:'belt',miner:'miner',machine:'assembler'}[id.slice(3)]);return ITEMS[id]?ICON[id]:id==='quartz'?ICON.glass:TOOLS.find(t=>t.id===id)?toolIcon(id):ICON.gear;}
 function resState(x){return S.res.has(x.id)?'done':S.resActive&&S.resActive.id===x.id?'active':x.req.every(q=>S.res.has(q))?'open':'locked';}
 function researchTreeHTML(selId){
   const rowH=118,h=5*rowH,X=c=>(c+.5)*100;
@@ -1056,23 +1095,26 @@ function researchTreeHTML(selId){
 function researchDetailHTML(id){
   const x=RESEARCH.find(y=>y.id===id);if(!x)return '';
   const st=resState(x),a=st==='active'?S.resActive:null,busy=S.resActive&&S.resActive.id!==id;
-  const needs=Object.entries(x.need).map(([k,n])=>{const g=a?(a.got[k]||0):st==='done'?n:0;
+  const needs=Object.entries(x.cost).map(([k,n])=>{const g=a?(a.got[k]||0):st==='done'?n:0;
     return `<div class="need-row">${itemImg(k)}<span class="need-row__l">${ITEMS[k].name}<span class="bar${g>=n?' bar--good':''}"><i style="width:${g/n*100}%"></i></span></span><span class="need-row__v">${g}/${n}</span></div>`;}).join('');
+  const labs=S.bs.filter(b=>b.type==='lab').length;
   let act='';
-  if(st==='open')act=busy?`<button class="btn btn--secondary btn--block" disabled>${G('flask')}<span>Finish current research first</span></button>`
-    :`<button class="btn btn--primary btn--block" data-start="${x.id}" ${S.money<x.cost?'disabled':''}>${G('flask')}<span>Start · $${fmtMoney(x.cost)}</span></button>`;
+  if(st==='open')act=busy?`<button class="btn btn--secondary btn--block" disabled>${G('flask')}<span>One project at a time</span></button>`
+    :`<button class="btn btn--primary btn--block" data-start="${x.id}">${G('flask')}<span>Research</span></button>`;
   else if(st==='locked')act=`<div class="lede">${G('lock','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px"')} Needs ${x.req.filter(q=>!S.res.has(q)).map(q=>RESEARCH.find(y=>y.id===q).name).join(' + ')}</div>`;
-  else if(st==='active')act=`<div class="lede">${G('target','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px;color:var(--accent)"')} Ship these to the hub</div>`;
+  else if(st==='active')act=`<div class="lede">${G('flask','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px;color:var(--info)"')} ${labs?`Feed packs into your ${labs} lab${labs>1?'s':''}`:'Build a Lab and feed it packs'}</div>`;
   return `<div class="rdetail fade-in"><div class="rdetail__head"><img alt="" src="${resArt(x.id)}"><div><b>${x.name}</b><small>${x.desc}</small></div>
     <span class="status-pill${st==='done'?' status-pill--good':st==='active'?' status-pill--warn':''}">${st==='done'?G('check')+'Done':st==='active'?Math.round(resProgress(a)*100)+'%':st==='locked'?G('lock')+'Locked':'Ready'}</span></div>
     <div class="need-list">${needs}</div>${act}</div>`;
 }
 function startResearch(id){
-  const x=RESEARCH.find(y=>y.id===id);if(!x||S.res.has(id)||S.resActive||S.money<x.cost||!x.req.every(q=>S.res.has(q)))return;
-  S.money-=x.cost;S.resActive={id,got:{}};notify('flask','Research started','info');UI.sound('confirm');lhSave();updateUI();
+  const x=RESEARCH.find(y=>y.id===id);if(!x||S.res.has(id)||S.resActive||!x.req.every(q=>S.res.has(q)))return;
+  S.resActive={id,got:{}};notify('flask','Research started','info');UI.sound('confirm');lhSave();updateUI();
 }
 function completeResearch(){
-  const x=RESEARCH.find(y=>y.id===S.resActive.id);S.res.add(x.id);S.resActive=null;
+  const id=S.resActive.id;S.resActive=null;
+  if(id.startsWith('up:')){const u=id.slice(3);S.upg[u]++;notify('flask',UPG.find(x=>x.id===u).name+' Lv '+S.upg[u],'good');UI.sound('win');if(S.mode==='lh')lhSave();return;}
+  const x=RESEARCH.find(y=>y.id===id);S.res.add(x.id);
   S.tools=lhTools();S.recipes=lhRecipes();if(!S.recipes.includes(recipe))recipe=S.recipes[0]||'gear';
   buildTools();setTool(tool);notify(resArt(x.id),x.name+' unlocked','good');UI.sound('win');lhSave();
 }
@@ -1099,9 +1141,9 @@ function planHTML(item,rate,counts){
   return `<div class="plan">${tree}</div><div class="kv">${chips}</div>`;
 }
 function plannerItems(){
-  if(S.mode==='lh')return Object.keys(OBASE).filter(lhCanMake);
+  if(S.mode==='lh')return Object.keys(OBASE).filter(lhCanMake).concat(PACKS.filter(k=>S.recipes.includes(k)));
   if(S.mode==='camp')return ['plate','wire','glass'].concat(S.recipes);
-  return Object.keys(OBASE);
+  return Object.keys(OBASE).concat(PACKS);
 }
 function plannerPanel(){
   const el=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>');
@@ -1115,10 +1157,16 @@ function plannerPanel(){
     el.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{ri=Math.max(0,Math.min(RATES.length-1,ri+ +b.dataset.st));UI.sound('tick');draw();});};
   draw();return el;
 }
+function stockHTML(){
+  const cell=k=>`<div class="cell cell--static"><img alt="" src="${ICON[k]}"><span>${ITEMS[k].name}</span><b class="cell__n">${fmtMoney(S.stock[k]||0)}</b></div>`;
+  return CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
+    return `<div class="picker__group"><div class="picker__head"><i style="background:${c.color};border-radius:${c.shape==='round'?'50%':'2px'}"></i>${c.name}</div><div class="picker__grid">${ids.map(cell).join('')}</div></div>`;}).join('')
+    +`<div class="section-label">${G('grid','glyph glyph--sm')}Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
+}
 function openBook(){
-  const plan=plannerOn()?[{id:'plan',label:'Planner'}]:[];
-  const tabs=S.mode==='lh'?[{id:'res',label:'Research'},{id:'upg',label:'Upgrades'},...plan,{id:'rates',label:'Rates'}]
-    :S.mode==='shift'?[{id:'upg',label:'Upgrades'},...plan,{id:'rates',label:'Rates'}]:[...plan,{id:'rates',label:'Rates'}];
+  const tail=plannerOn()?[{id:'plan',label:'Planner'}]:[{id:'rates',label:'Rates'}];
+  const tabs=S.mode==='lh'?[{id:'res',label:'Research'},{id:'upg',label:'Upgrades'},{id:'stock',label:'Stock'},...tail]
+    :S.mode==='shift'?[{id:'upg',label:'Upgrades'},{id:'stock',label:'Stock'},...tail]:[{id:'stock',label:'Stock'},...tail];
   let tab=openBook.tab&&tabs.some(t=>t.id===openBook.tab)?openBook.tab:tabs[0].id;
   let selRes=S.mode==='lh'?(S.resActive?S.resActive.id:(RESEARCH.find(x=>resState(x)==='open')||RESEARCH[0]).id):null;
   const body=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s4)"></div>');
@@ -1128,13 +1176,13 @@ function openBook(){
     else if(tab==='res'){content.innerHTML=researchTreeHTML(selRes)+researchDetailHTML(selRes);
       content.querySelectorAll('[data-node]').forEach(b=>b.onclick=()=>{selRes=b.dataset.node;UI.sound('tick');draw();requestAnimationFrame(()=>content.querySelector('.rdetail').scrollIntoView({behavior:UI.reduced()?'auto':'smooth',block:'nearest'}));});
       content.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{startResearch(b.dataset.start);draw();});}
-    else content.innerHTML=tab==='rates'?ratesHTML():upgradesHTML();
-    content.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{buyUpg(b.dataset.u);draw();});
+    else content.innerHTML=tab==='rates'?ratesHTML():tab==='stock'?stockHTML():upgradesHTML();
+    content.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{startUpgrade(b.dataset.up);draw();});
     content.classList.remove('fade-in');void content.offsetWidth;content.classList.add('fade-in');};
   if(tabs.length>1)body.append(UI.seg(tabs,tab,id=>{tab=id;draw();}));
   body.append(content);draw();
   const was=S.paused;S.paused=true;updateUI();
-  UI.sheet({title:S.mode==='camp'?'Factory book':S.mode==='lh'?'Station':'Shop',sub:`${G('coin','glyph glyph--sm').replace('class="glyph glyph--sm"','class="glyph glyph--sm" style="display:inline;vertical-align:-3px;color:var(--accent)"')} $${fmtMoney(S.money)}`,size:'full',body,onClose:()=>{S.paused=was;updateUI();}});
+  UI.sheet({title:S.mode==='lh'?'Station':'Factory book',size:'full',body,onClose:()=>{S.paused=was;updateUI();}});
 }
 
 // ---------- goals sheet ----------
@@ -1150,41 +1198,46 @@ function openGoals(){
     body.append(UI.h(`<div class="quote">${G('flag')}<span>${L.brief}</span></div>`));
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}${bar(o.got/o.qty,o.got>=o.qty?'bar--good':'')}`,`${o.got}/${o.qty}`,o.qty/(L.par.time/60),`For ★ ${L.par.time}s`));
   }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()} · next in ${fmtT(S.nextOrder)}`;
-    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name} · ${o.got}/${o.qty}${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span style="color:var(--accent)">+$${o.reward}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
+    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name} · ${o.got}/${o.qty}${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
   }else{title='Kessa Station';const m=MILESTONES[S.ms];sub=`Milestone ${Math.min(S.ms+1,MILESTONES.length)} of ${MILESTONES.length}`;
     body.append(UI.h(`<div class="quote">${G('flag')}<span>${S.msg}</span></div>`));
-    if(m)rows.push(goalRow(m.item,`Ship ${m.n} ${ITEMS[m.item].name}${bar((S.shipped[m.item]||0)/m.n)}`,`<span style="color:var(--accent)">+$${fmtMoney(m.bonus)}</span>`,20,'Steady line'));
-    rows=rows.concat(S.contracts.map(o=>goalRow(o.item,`${ITEMS[o.item].name} · ${o.got}/${o.qty}${bar(o.left/o.total,'bar--time')}`,`<span style="color:var(--accent)">+$${fmtMoney(o.bonus)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time')));
+    if(m)rows.push(goalRow(m.item,`Ship ${m.n} ${ITEMS[m.item].name}${bar((S.shipped[m.item]||0)/m.n)}`,`<span class="kv">${bundleHTML(m.bonus)}</span>`,20,'Steady line'));
+    rows=rows.concat(S.contracts.map(o=>goalRow(o.item,`${ITEMS[o.item].name} · ${o.got}/${o.qty}${bar(o.left/o.total,'bar--time')}`,`<span class="kv">${bundleHTML(o.bonus)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time')));
   }
   rows=rows.map((h,i)=>i===0?h.replace('class="goal-item"','class="goal-item is-open"'):h);
   const list=UI.h(`<div class="goal-list">${rows.join('')}</div>`);
   list.querySelectorAll('.goal-item__head').forEach(b=>b.onclick=()=>{b.parentElement.classList.toggle('is-open');UI.sound('tick');});
   body.append(list);
   if(S.mode==='camp'){const L=LEVELS[S.level];body.append(UI.h(`<div class="tile-grid">${parTiles(S.time,buildCost(),L)}</div>`));}
+  if(S.mode!=='camp'&&S.resActive)body.append(UI.h(`<div class="rdetail"><div class="rdetail__head"><img alt="" src="${resArt(S.resActive.id)}"><div><b>${S.resActive.id.startsWith('up:')?UPG.find(u=>'up:'+u.id===S.resActive.id).name:RESEARCH.find(x=>x.id===S.resActive.id).name}</b><small>Research · feed labs</small></div><span class="status-pill status-pill--warn">${Math.round(resProgress(S.resActive)*100)}%</span></div>${costChips(resCost(S.resActive.id),S.resActive.got)}</div>`));
   if(S.mode==='shift')body.append(UI.h(`<div class="tile-grid"><div class="stat-tile"><span class="k">${G('flag')}Misses left</span><span class="v">${S.maxStrikes-S.strikes}<small>of ${S.maxStrikes}</small></span></div><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${S.completed}</span></div></div>`));
   UI.sheet({title,sub,body,size:'full'});
 }
 function parTiles(t,c,L,rec){
   const tHit=t<=L.par.time,cHit=c<=L.par.cost;
   return `<div class="stat-tile${tHit&&rec?' is-hit':''}"><span class="k">${G('star')}${G('clock')}Time par ${L.par.time}s</span><span class="v">${fmtS(t)}${rec&&rec.t!=null?`<small>best ${fmtS(rec.t)}</small>`:''}</span></div>
-    <div class="stat-tile${cHit&&rec?' is-hit':''}"><span class="k">${G('star')}${G('coin')}Cost par $${L.par.cost}</span><span class="v">$${c}${rec&&rec.c!=null?`<small>best $${rec.c}</small>`:''}</span></div>`;
+    <div class="stat-tile${cHit&&rec?' is-hit':''}"><span class="k">${G('star')}${G('grid')}Parts par ${L.par.cost}</span><span class="v">${c}${rec&&rec.c!=null?`<small>best ${rec.c}</small>`:''}</span></div>`;
 }
 
 // ---------- HUD ----------
 function goalChip(img,val,pct,cls,barCls){return `<button class="goal ${cls||''}">${img}<span class="gl"><span class="gv">${val}</span><span class="bar ${barCls||''}"><i style="width:${Math.round(pct*100)}%"></i></span></span></button>`;}
 function ghostChip(inner,cls){return `<button class="goal goal--ghost ${cls||''}">${inner}</button>`;}
 function updateHud(){
-  UI.tweenNumber($('vCash'),Math.floor(S.money),v=>'$'+fmtMoney(v));
-  const net=S.mode==='lh'?S.inc-S.upkeep:null,ns=$('vNet');ns.hidden=net==null;if(net!=null){ns.textContent=(net<0?'−':'+')+fmtMoney(Math.abs(net))+'/m';ns.className='sub'+(net<0?' neg':'');}
+  // stockpile pill: shows what the active tool costs (have / need), else the basics
+  const need=BUILD.includes(tool)?BCOST[tool]:null,keys=need?Object.keys(need):['plate','wire'];
+  const sh=keys.slice(0,2).map(k=>`<span class="stk${need&&(S.stock[k]||0)<need[k]?' is-short':''}">${itemImg(k)}<b>${fmtMoney(S.stock[k]||0)}</b></span>`).join('');
+  const sp=$('vStock');if(sp._h!==sh){sp._h=sh;sp.innerHTML=sh;}
   let h='';
   if(S.mode==='camp'){const L=LEVELS[S.level];
     h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small>`,o.got/o.qty,o.got>=o.qty?'is-done':'')).join('');
     const tH=S.time<=L.par.time,cH=buildCost()<=L.par.cost;
-    h+=`<button class="goal goal--ghost goal--stack"><span class="${tH?'hit':''}">${G('clock','glyph glyph--sm')}${fmtS(S.time)}<small>/${L.par.time}s</small></span><span class="${cH?'hit':''}">${G('star','glyph glyph--sm')}$${buildCost()}<small>/${L.par.cost}</small></span></button>`;
+    h+=`<button class="goal goal--ghost goal--stack"><span class="${tH?'hit':''}">${G('clock','glyph glyph--sm')}${fmtS(S.time)}<small>/${L.par.time}s</small></span><span class="${cH?'hit':''}">${G('grid','glyph glyph--sm')}${buildCost()}<small>/${L.par.cost}</small></span></button>`;
   }else if(S.mode==='shift'){
     h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty} · ${fmtT(o.left)}</small>`,o.got/o.qty,o.left<20?'is-urgent':'')).join('');
     h+=ghostChip([0,1,2].map(i=>`<span style="width:8px;height:8px;border-radius:2px;background:${i<S.maxStrikes-S.strikes?'var(--good)':'var(--bad)'}"></span>`).join(''));
-  }else{const m=MILESTONES[S.ms];
+  }
+  if(S.mode==='shift'&&S.resActive)h+=goalChip(`<span style="position:relative;display:grid"><img alt="" src="${resArt(S.resActive.id)}"><span style="position:absolute;right:-5px;bottom:-5px;color:var(--info)">${G('flask','glyph glyph--sm')}</span></span>`,`${Math.round(resProgress(S.resActive)*100)}<small>%</small>`,resProgress(S.resActive),'goal--res');
+  if(S.mode==='lh'){const m=MILESTONES[S.ms];
     if(S.resActive)h+=goalChip(`<span style="position:relative;display:grid"><img alt="" src="${resArt(S.resActive.id)}"><span style="position:absolute;right:-5px;bottom:-5px;color:var(--info)">${G('flask','glyph glyph--sm')}</span></span>`,`${Math.round(resProgress(S.resActive)*100)}<small>%</small>`,resProgress(S.resActive),'goal--res');
     if(m)h+=goalChip(`<span style="position:relative;display:grid">${itemImg(m.item)}<span style="position:absolute;right:-5px;bottom:-5px;color:var(--accent)">${G('trophy','glyph glyph--sm')}</span></span>`,`${Math.min(m.n,S.shipped[m.item]||0)}<small>/${m.n}</small>`,Math.min(1,(S.shipped[m.item]||0)/m.n));
     h+=S.contracts.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty} · ${fmtT(o.left)}</small>`,o.got/o.qty,o.left<30?'is-urgent':'')).join('');
@@ -1235,9 +1288,9 @@ function claimPlot(x,y){
   const was=S.paused;S.paused=true;updateUI();
   const chips=[cnt.iron&&`<span class="chip chip--ghost">${itemImg('ironOre')}${cnt.iron}</span>`,cnt.copper&&`<span class="chip chip--ghost">${itemImg('copperOre')}${cnt.copper}</span>`,
     cnt.quartz&&`<span class="chip chip--ghost">${itemImg('quartz')}${cnt.quartz}</span>`,cnt.rock&&`<span class="chip chip--ghost">${G('rock')}${cnt.rock}</span>`].filter(Boolean).join('');
-  UI.modal({icon:'plot',title:'Claim plot',sub:'6 × 6 tiles',body:`<div class="kv" style="justify-content:center">${chips||'<span class="lede">Open ground</span>'}</div>`,dismissable:true,onClose:()=>{S.paused=was;updateUI();},
+  UI.modal({icon:'plot',title:'Claim plot',sub:'6 × 6 tiles',body:`<div class="kv" style="justify-content:center">${chips||'<span class="lede">Open ground</span>'}</div><div class="section-label" style="justify-content:center">Cost</div><div class="kv" style="justify-content:center">${bundleHTML(cost,canAfford(cost)?'':'is-short')}</div>`,dismissable:true,onClose:()=>{S.paused=was;updateUI();},
     actions:[{label:'Cancel',kind:'secondary',onClick:()=>{S.paused=was;updateUI();}},
-      {label:S.money<cost?`Need $${fmtMoney(cost)}`:`Claim $${fmtMoney(cost)}`,kind:'primary',icon:'coin',disabled:S.money<cost,onClick:()=>{S.money-=cost;S.bought++;S.owned.add(a+','+b);lhSave();UI.sound('coin');notify('plot','Plot claimed','good');S.paused=was;updateUI();}}]});
+      {label:'Claim',kind:'primary',icon:'plot',disabled:!canAfford(cost),onClick:()=>{payC(cost);S.bought++;S.owned.add(a+','+b);lhSave();UI.sound('coin');notify('plot','Plot claimed','good');S.paused=was;updateUI();}}]});
 }
 function act(x,y,mode,dir){
   if(!cell(x,y))return;
@@ -1245,7 +1298,8 @@ function act(x,y,mode,dir){
   const before=cell(x,y).b;
   if(place(x,y,tool,dir)){const b=cell(x,y).b;if(b&&b!==before){b.born=NOW();UI.sound('place');UI.haptic(10);}}
   else if(NOW()-lastBad>250){lastBad=NOW();S.bad={x,y,t:NOW()};UI.sound('bad');
-    if(BUILD.includes(tool)&&S.money<COST[tool])notify('coin',`Need $${COST[tool]}`,'bad');
+    const mi=BUILD.includes(tool)&&missing(BCOST[tool]);
+    if(mi)notify(ICON[mi[0]],`${mi[1]} more ${ITEMS[mi[0]].name}`,'bad');
     else if(tool==='miner'&&!ORE[cell(x,y).t]&&cell(x,y).t!=='rock')notify(ICON.ironOre,'Drills go on ore','bad');}
 }
 function selectAt(p){
@@ -1372,7 +1426,7 @@ function showMenu(){
       <div class="hero"><div class="logo">Through<span>put</span></div><div class="tagline">Build lines. Ship parts.</div></div>
       <button class="mode" id="mCamp" style="animation-delay:40ms"><span class="mode__art">${G('map')}</span><span class="mode__txt"><b>Outposts</b><span>${G('star')}${totalStars()}/${LEVELS.length*3} · ${done}/${LEVELS.length} online</span></span>${G('chev','glyph chev')}</button>
       <button class="mode" id="mShift" style="animation-delay:90ms"><span class="mode__art">${G('bolt')}</span><span class="mode__txt"><b>Quick Shift</b><span>${G('trophy')}Best ${bestShift()} orders</span></span>${G('chev','glyph chev')}</button>
-      <button class="mode" id="mLong" style="animation-delay:140ms"><span class="mode__art">${G('station')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('coin')}$${fmtMoney(lh.money)} · milestone ${Math.min(lh.ms+1,MILESTONES.length)}/${MILESTONES.length}`:`${G('sparkle')}New station`}</span></span>${G('chev','glyph chev')}</button>
+      <button class="mode" id="mLong" style="animation-delay:140ms"><span class="mode__art">${G('station')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}milestone ${Math.min(lh.ms+1,MILESTONES.length)}/${MILESTONES.length}`:`${G('sparkle')}New station`}</span></span>${G('chev','glyph chev')}</button>
       <div style="display:flex;justify-content:center;gap:var(--s2);margin-top:auto;padding-top:var(--s5)">
         ${S&&S.started?`<button class="btn btn--secondary" id="mBack">${G('play')}<span>Resume</span></button>`:''}
         <button class="icon-btn icon-btn--lg icon-btn--solid" id="mHelp" aria-label="How to play">${G('help')}</button>
@@ -1453,8 +1507,8 @@ function showBrief(i){
     <div class="section-label">Ship to hub</div><div class="kv">${Object.entries(L.quota).map(([k,n])=>`<span class="chip">${itemImg(k)}${n} ${ITEMS[k].name}</span>`).join('')}</div>
     <div class="tile-grid">
       <div class="stat-tile${rec&&rec.t!=null&&rec.t<=L.par.time?' is-hit':''}"><span class="k">${G('star')}${G('clock')}Time par</span><span class="v">${L.par.time}s${rec&&rec.t!=null?`<small>best ${fmtS(rec.t)}</small>`:''}</span></div>
-      <div class="stat-tile${rec&&rec.c!=null&&rec.c<=L.par.cost?' is-hit':''}"><span class="k">${G('star')}${G('coin')}Cost par</span><span class="v">$${L.par.cost}${rec&&rec.c!=null?`<small>best $${rec.c}</small>`:''}</span></div>
-      <div class="stat-tile"><span class="k">${G('coin')}Budget</span><span class="v">$${L.budget}</span></div>
+      <div class="stat-tile${rec&&rec.c!=null&&rec.c<=L.par.cost?' is-hit':''}"><span class="k">${G('star')}${G('grid')}Parts par</span><span class="v">${L.par.cost}${rec&&rec.c!=null?`<small>best ${rec.c}</small>`:''}</span></div>
+      <div class="stat-tile"><span class="k">${G('grid')}Start stock</span><span class="v kv">${bundleHTML(L.stock)}</span></div>
       <div class="stat-tile"><span class="k">${G('clock')}Limit</span><span class="v">${fmtT(L.limit)}</span></div>
     </div>${np}`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
@@ -1473,7 +1527,7 @@ function levelWin(){
     body:`<div style="display:flex;justify-content:center">${UI.stars(runStars,{lg:true,animate:true})}</div>
       <div class="tile-grid" style="grid-template-columns:1fr 1fr">
         <div class="stat-tile${tHit?' is-hit':''}"><span class="k">${G(tHit?'check':'clock')}${L.par.time}s par</span><span class="v">${fmtS(t)}${prev&&prev.t!=null&&t<prev.t?'<small>best</small>':''}</span></div>
-        <div class="stat-tile${cHit?' is-hit':''}"><span class="k">${G(cHit?'check':'coin')}$${L.par.cost} par</span><span class="v">$${c}${prev&&prev.c!=null&&c<prev.c?'<small>best</small>':''}</span></div></div>`,
+        <div class="stat-tile${cHit?' is-hit':''}"><span class="k">${G(cHit?'check':'grid')}${L.par.cost} parts par</span><span class="v">${c}${prev&&prev.c!=null&&c<prev.c?'<small>best</small>':''}</span></div></div>`,
     actions:[{label:'Retry',kind:'secondary',icon:'reset',onClick:()=>showBrief(i)},next?{label:'Next',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
 }
 function levelFail(){
@@ -1486,7 +1540,7 @@ function gameOver(){
   S.over=true;clearRun();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   UI.modal({icon:'flag',tone:'bad',title:'Shift over',sub:`${fmtT(S.time)} survived`,
     body:`<div class="tile-grid" style="grid-template-columns:1fr 1fr"><div class="stat-tile${S.completed>b?' is-hit':''}"><span class="k">${G('check')}Orders</span><span class="v">${S.completed}${S.completed>b?'<small>best</small>':''}</span></div>
-      <div class="stat-tile"><span class="k">${G('coin')}Revenue</span><span class="v">$${fmtMoney(S.earned)}</span></div></div>`,
+      <div class="stat-tile"><span class="k">${G('target')}Delivered</span><span class="v">${fmtMoney(S.earned)}</span></div></div>`,
     actions:[{label:'Menu',kind:'secondary',icon:'home',onClick:showMenu},{label:'Again',kind:'primary',icon:'reset',onClick:()=>startGame(newShift,false)}]});
 }
 function showPauseMenu(){
@@ -1516,7 +1570,7 @@ function showHelp(back){
   const body=`<div class="tile-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
     ${card(img('miner'),'Drill','Sits on ore')}${card(img('smelter'),'Smelter','Ore → plate, wire, glass')}${card(img('assembler'),'Assembler','Parts → better parts')}
     ${card(img('belt'),'Belt','Drag to draw a line')}${card(img('splitter'),'Splitter','Share & filter items')}${card(img('tunnel'),'Tunnel','Under anything, 4 tiles')}
-    ${card(img('storage'),'Storage','Holds overflow')}${card(gl('pointer'),'Tap a building','Change, rotate, remove')}${card(gl('undo'),'Undo','Always one tap away')}
+    ${card(img('storage'),'Storage','Holds overflow')}${card(img('lab'),'Lab','Turns data packs into research')}${card(`<img alt="" src="${ICON.plate}" style="width:40px;height:40px;flex:none">`,'Stockpile','Deliveries pay for buildings')}${card(gl('pointer'),'Tap a building','Change, rotate, remove')}${card(gl('undo'),'Undo','Always one tap away')}
     ${S&&S.mode==='lh'?card(gl('move'),'Two fingers','Pan and zoom'):''}${card(`<span style="width:40px;height:40px;display:grid;place-items:center;flex:none"><span style="width:14px;height:14px;border-radius:50%;background:var(--bad)"></span></span>`,'Red dot','Output jammed')}
   </div>`;
   UI.sheet({title:'How to play',size:'full',body,onClose:back});
@@ -1528,17 +1582,17 @@ function startLongHaul(){
     const row=(g,t,c)=>`<div class="row" style="cursor:default">${G(g)}<span class="row__label">${t}<small>${c}</small></span></div>`;
     const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Open station</span></button>`);
     const sh=UI.sheet({title:'Kessa Station',sub:'Long Haul',dismissable:false,body:`<div class="quote">${G('flag')}<span>Head office hands you the station. Make it pay.</span></div><div class="rows">
-      ${row('coin','Everything sells','Contracts pay a bonus')}${row('flask','Research','Unlock machines and parts')}${row('plot','Claim land','More ore further out')}${row('bolt','Upkeep','Idle machines cost money')}${row('station','Saves here','Runs 20 min while away')}</div>`,foot});
+      ${row('grid','Build with resources','Deliveries fill the stockpile')}${row('flask','Research in labs','Craft data packs to unlock')}${row('plot','Claim land','More ore further out')}${row('station','Saves here','Runs 20 min while away')}</div>`,foot});
     foot.onclick=()=>{sh.close(true);S.paused=false;lhSave();updateUI();UI.sound('confirm');};
     return;
   }
   const away=Math.min(1200,Math.max(0,(Date.now()-data.saved)/1000));
   if(away>30){
-    const m0=S.money,sh0=Object.values(S.shipped).reduce((a,b)=>a+b,0);
+    const p0=S.stock.plate||0,sh0=Object.values(S.shipped).reduce((a,b)=>a+b,0);
     for(let t=0;t<away;t+=.1)step(.1);
     const shipped=Object.values(S.shipped).reduce((a,b)=>a+b,0)-sh0;S.floats=[];
     UI.modal({icon:'station',title:'Welcome back',sub:`${fmtT(away)} of production`,
-      body:`<div class="tile-grid" style="grid-template-columns:1fr 1fr"><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${shipped}</span></div><div class="stat-tile is-hit"><span class="k">${G('coin')}Earned</span><span class="v">$${fmtMoney(Math.max(0,S.money-m0))}</span></div></div>`,
+      body:`<div class="tile-grid" style="grid-template-columns:1fr 1fr"><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${shipped}</span></div><div class="stat-tile is-hit"><span class="k">${itemImg('plate').replace('<img','<img style="width:14px;height:14px"')}Plates</span><span class="v">+${fmtMoney(Math.max(0,(S.stock.plate||0)-p0))}</span></div></div>`,
       actions:[{label:'Continue',kind:'primary',icon:'play',onClick:()=>{S.paused=false;lhSave();updateUI();}}]});
   }else{S.paused=false;updateUI();}
 }
@@ -1547,7 +1601,7 @@ function startLongHaul(){
 $('bPause').onclick=togglePause;
 $('bSpeed').onclick=toggleSpeed;
 $('bMenu').onclick=showPauseMenu;
-$('pCashBtn').onclick=()=>{UI.sound('tick');openBook();};
+$('pStock').onclick=()=>{UI.sound('tick');openBook();};
 $('bUndo').onclick=()=>{undo();UI.sound('tick');renderTray();};
 (function(){const f=$('bRot');let st=null;
   f.addEventListener('pointerdown',e=>{if(f.disabled)return;f.setPointerCapture(e.pointerId);st={x:e.clientX,y:e.clientY,moved:false,rec:false};});
@@ -1616,10 +1670,10 @@ cloudInit();
 function serializeRun(){
   if(!S||!S.started||S.over)return null;
   if(S.mode==='lh')return {v:1,mode:'lh',saved:Date.now()};
-  const r={v:1,mode:S.mode,saved:Date.now(),money:S.money,time:S.time,speed:S.speed,orders:S.orders,cam:{x:cam.x,y:cam.y,z:cam.z},
+  const r={v:1,mode:S.mode,saved:Date.now(),stock:S.stock,resActive:S.resActive,time:S.time,speed:S.speed,orders:S.orders,cam:{x:cam.x,y:cam.y,z:cam.z},
     bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&b.filters.some(Boolean)?b.filters:0)])};
   if(S.mode==='camp'){r.level=S.level;r.land=S.land;}
-  else Object.assign(r,{seed:S.seed,W,H,strikes:S.strikes,completed:S.completed,earned:S.earned,nextOrder:S.nextOrder,oid:S.oid,introduced:[...S.introduced],upg:S.upg,pr:S.pr});
+  else Object.assign(r,{seed:S.seed,W,H,strikes:S.strikes,completed:S.completed,earned:S.earned,nextOrder:S.nextOrder,oid:S.oid,introduced:[...S.introduced],upg:S.upg});
   return r;
 }
 function saveRun(){const r=serializeRun();if(!r)return;try{localStorage.setItem('throughput-run',JSON.stringify(r));}catch(e){}}
@@ -1629,8 +1683,8 @@ function restoreRun(r){
   if(r.mode==='lh'){startLongHaul();return true;}
   if(r.mode==='camp'&&!LEVELS[r.level])return false;
   startGame(()=>r.mode==='camp'?newLevel(r.level,r.land):newShift({seed:r.seed,W:r.W,H:r.H}),true);
-  S.money=r.money;S.time=r.time;S.orders=r.orders||S.orders;
-  if(r.mode==='shift'){S.strikes=r.strikes;S.completed=r.completed;S.earned=r.earned;S.nextOrder=r.nextOrder;S.oid=r.oid;S.introduced=new Set(r.introduced||[]);S.upg=r.upg||S.upg;S.pr=r.pr||0;}
+  if(r.stock)S.stock=r.stock;S.resActive=r.resActive||null;S.time=r.time;S.orders=(r.orders||S.orders).map(o=>typeof o.reward==='number'?Object.assign(o,{reward:{plate:Math.round(o.reward/5),wire:Math.round(o.reward/7)}}):o);
+  if(r.mode==='shift'){S.strikes=r.strikes;S.completed=r.completed;S.earned=r.earned;S.nextOrder=r.nextOrder;S.oid=r.oid;S.introduced=new Set(r.introduced||[]);S.upg=r.upg||S.upg;}
   for(const [type,x,y,dir,extra] of r.bs||[]){const c=cell(x,y);if(!c||c.b||!(type in COST)||c.t==='rock'||(type==='miner'&&!ORE[c.t]))continue;
     const b=makeBuilding(type,x,y,dir);if(type==='assembler'&&RECIPES[extra])b.recipe=extra;
     if(type==='splitter'&&Array.isArray(extra))extra.forEach((f,k)=>{if(ITEMS[f])b.filters[k]=f;});c.b=b;S.bs.push(b);}
@@ -1660,7 +1714,7 @@ function frame(now){
 newShift();
 {const hd=window.claude&&window.claude.hot&&window.claude.hot.data;const run=(hd&&hd.run)||readLocal('throughput-run');
  if(!(run&&bootRun(run)))showMenu();}
-window.__T={get S(){return S},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
+window.__T={get S(){return S},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,startUpgrade,deliver,canAfford,missing,BCOST,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
   setRecipe:r=>recipe=r,setFilter:f=>splitTpl=f,setTool,showLevels,showBrief,levelWin,levelFail,gameOver,showPauseMenu,showHelp,openBook,openGoals,openSplitEditor,openRecipePicker,showMenu,startGame,selectAt:(x,y)=>selectAt({x,y}),
   get sel(){return sel}};
 requestAnimationFrame(frame);
