@@ -1,4 +1,5 @@
 <title>Throughput</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
@@ -89,7 +90,58 @@ aside{width:320px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
 .rline .m{color:var(--muted);font-size:11px;width:68px}
 .rline .arr{color:var(--muted);margin:0 2px}
 .lock{opacity:.35}
-@media (max-width:980px){main{flex-direction:column}aside{width:100%}}
+#overlay{position:fixed;z-index:50;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.tool .short,.mob{display:none}
+#rotBtn .arr{display:inline-block;font-family:var(--mono);font-size:16px;line-height:20px;width:20px;text-align:center;transition:transform .12s}
+.sheet-head{display:none}
+button,.tool,.rcp{touch-action:manipulation}
+@media (max-width:980px) and (min-width:761px){main{flex-direction:column}aside{width:100%}}
+@media (max-width:760px){
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+  body{padding-block:6px}
+  #app{height:100%;gap:6px}
+  header{gap:4px 8px}
+  h1{font-size:18px}
+  .stats{order:3;width:100%;gap:2px 10px;font-size:12px;flex-wrap:nowrap;white-space:nowrap}
+  #strikes .s{width:9px;height:9px}
+  .card{padding:16px}
+  .card h2{font-size:22px}
+  .stat b{font-size:9px;margin-right:3px}
+  .hdr-btns{gap:4px}
+  .hdr-btns .btn{padding:5px 8px;font-size:12px}
+  .mob{display:inline-block}
+  .desk{display:none!important}
+  main{flex:1;min-height:0;flex-direction:column;gap:6px}
+  #left{flex:1;min-height:0;width:100%;gap:6px}
+  #stage{flex:1 1 0;min-height:0;display:flex;align-items:center;justify-content:center;border:0;background:transparent}
+  #c{border:1px solid var(--line);border-radius:6px}
+  #ordersSlot .box{padding:6px 8px}
+  #ordersSlot h3{margin-bottom:4px;font-size:10px}
+  #ordersSlot .bar{height:4px;margin-top:3px}
+  #ordersSlot #orders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  #ordersSlot .order{margin:0;padding:5px 6px}
+  #ordersSlot .orow{gap:4px}
+  #ordersSlot .orow img{width:18px;height:18px}
+  #ordersSlot .oname{display:none}
+  #ordersSlot .oqty{flex:1;text-align:right;font-size:12px}
+  #ordersSlot .ometa{font-size:10px}
+  #ordersSlot .empty{grid-column:1/-1}
+  #tools{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+  .tool{flex-direction:column;gap:1px;padding:5px 1px;font-size:10px;justify-content:center}
+  .tool img{width:22px;height:22px}
+  .tool .k,.tool .full{display:none}
+  .tool .short{display:inline}
+  .tool .cost{font-size:9px;display:inline}
+  #recipes{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+  #recipes:not(.show){display:none}
+  #recipes .hint,#recipes .lbl{display:none}
+  .rcp{flex-shrink:0;padding:5px 8px}
+  aside{position:fixed;left:0;right:0;bottom:0;width:auto;max-height:78%;overflow:auto;z-index:40;background:var(--bg);border-top:1px solid var(--line);
+    padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+    transform:translateY(105%);transition:transform .2s ease;box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+  aside.open{transform:none}
+  .sheet-head{display:flex;justify-content:space-between;align-items:center;font-family:var(--display);font-size:16px;letter-spacing:.06em}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -98,19 +150,21 @@ aside{width:320px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
     <h1>Through<span>put</span></h1>
     <div class="stats">
       <div class="stat"><b>Cash</b><span id="money">$0</span></div>
-      <div class="stat"><b>Shipped</b><span id="done">0</span></div>
-      <div class="stat"><b>Demand lvl</b><span id="lvl">0</span></div>
-      <div class="stat"><b>Shift</b><span id="clock">0:00</span></div>
-      <div class="stat"><b>Reputation</b><span id="strikes"></span></div>
+      <div class="stat"><b>Ship<span class="desk">ped</span></b><span id="done">0</span></div>
+      <div class="stat"><b><span class="desk">Demand </span>Lvl</b><span id="lvl">0</span></div>
+      <div class="stat"><b class="desk">Shift</b><span id="clock">0:00</span></div>
+      <div class="stat"><b>Rep<span class="desk">utation</span></b><span id="strikes"></span></div>
     </div>
     <div class="hdr-btns">
       <button class="btn" id="bPause" title="Space">Pause</button>
-      <button class="btn" id="bFast" title="F">2× speed</button>
-      <button class="btn" id="bHelp">How to play</button>
+      <button class="btn" id="bFast" title="F">2×</button>
+      <button class="btn mob" id="bShop">Shop</button>
+      <button class="btn" id="bHelp">Help</button>
     </div>
   </header>
   <main>
     <div id="left">
+      <div id="ordersSlot"></div>
       <div id="stage">
         <canvas id="c"></canvas>
         <div id="paused" hidden>PAUSED</div>
@@ -119,10 +173,11 @@ aside{width:320px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
       </div>
       <div id="tools"></div>
       <div id="recipes"></div>
-      <div class="hint">Left-drag to build (belts follow your drag) · Right-drag to remove (full refund) · <kbd>R</kbd> rotate · <kbd>Space</kbd> pause · hover anything to inspect</div>
+      <div class="hint desk">Left-drag to build (belts follow your drag) · Right-drag to remove (full refund) · <kbd>R</kbd> rotate · click a building with its own tool to rotate it · <kbd>Space</kbd> pause · hover anything to inspect</div>
     </div>
-    <aside>
-      <div class="box"><h3>Orders <span id="nextOrd"></span></h3><div id="orders"></div></div>
+    <aside id="aside">
+      <div class="sheet-head"><span>Shop &amp; recipes</span><button class="btn" id="bClose">Close</button></div>
+      <div class="box" id="ordersBox"><h3>Orders <span id="nextOrd"></span></h3><div id="orders"></div></div>
       <div class="box"><h3>Upgrades</h3><div id="upgs"></div></div>
       <div class="box"><h3>Recipe book</h3><div class="rbook" id="rbook"></div></div>
     </aside>
@@ -131,7 +186,7 @@ aside{width:320px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
 
 <script>
 (()=>{
-const W=24,H=15,T=40;
+let W=24,H=15;const T=40;
 const DX=[1,0,-1,0],DY=[0,1,0,-1];
 const ITEMS={
   ironOre:{name:'Iron Ore',color:'#8f9cab',shape:'rock',value:1},
@@ -164,7 +219,9 @@ const TOOLS=[
   {id:'assembler',name:'Assembler',key:'4',cost:40},
   {id:'splitter',name:'Splitter',key:'5',cost:6},
   {id:'delete',name:'Remove',key:'X',cost:0},
+  {id:'inspect',name:'Inspect',key:'I',cost:0},
 ];
+const SHORT={belt:'Belt',miner:'Drill',smelter:'Smelt',assembler:'Assem.',splitter:'Split',delete:'Remove',inspect:'Inspect'};
 const COST=Object.fromEntries(TOOLS.map(t=>[t.id,t.cost]));
 const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[6,['lens']],[8,['motor']],[11,['optic']],[15,['robot']]];
 const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4],gear:[8,5.5],circuit:[8,6.5],lens:[6,7],motor:[5,11],optic:[5,12],robot:[3,22]};
@@ -217,6 +274,7 @@ function toolIcon(id){
   const fake={x:0,y:0,dir:0,type:id,outQ:[],inQ:[],inv:{},recipe:'gear',ore:'ironOre',timer:0,item:null};
   c.scale(64/T*.9,64/T*.9);c.translate(-T/2,-T/2);
   if(id==='delete'){c.strokeStyle='#ef5b5b';c.lineWidth=5;c.lineCap='round';c.beginPath();c.moveTo(10,10);c.lineTo(30,30);c.moveTo(30,10);c.lineTo(10,30);c.stroke();}
+  else if(id==='inspect'){c.strokeStyle='#8fc1ff';c.lineWidth=4;c.lineCap='round';c.beginPath();c.arc(17,17,9,0,7);c.moveTo(24,24);c.lineTo(32,32);c.stroke();}
   else drawBuilding(c,fake,0,true);
   return oc.toDataURL();
 }
@@ -224,7 +282,7 @@ function toolIcon(id){
 // ---------- rng / map ----------
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 let R=Math.random;
-const HX=Math.floor(W/2)-1,HY=Math.floor(H/2)-1;
+let HX=Math.floor(W/2)-1,HY=Math.floor(H/2)-1;
 function inHub(x,y,m=0){return x>=HX-m&&x<=HX+2+m&&y>=HY-m&&y<=HY+2+m;}
 function genMap(){
   const g=[];for(let y=0;y<H;y++){g.push([]);for(let x=0;x<W;x++)g[y].push({t:'grass',b:null,v:R()});}
@@ -232,7 +290,7 @@ function genMap(){
   function cluster(type,minD,maxD,size){
     for(let tries=0;tries<400;tries++){
       const x=1+Math.floor(R()*(W-2)),y=1+Math.floor(R()*(H-2));
-      const d=Math.hypot(x-cx,(y-cy)*1.3);
+      const d=Math.hypot(x-cx,(y-cy)*(W>H?1.3:1));
       if(d<minD||d>maxD||inHub(x,y,2)||g[y][x].t!=='grass')continue;
       const cells=[[x,y]];g[y][x].t=type;let guard=0;
       while(cells.length<size&&guard++<200){
@@ -243,12 +301,20 @@ function genMap(){
       return;
     }
   }
-  cluster('iron',4,7,6);cluster('iron',6,11,5);
-  cluster('copper',4,8,6);cluster('copper',6,11,5);
-  cluster('quartz',7,12,5);cluster('quartz',8,14,5);
-  cluster('iron',9,16,4);cluster('copper',9,16,4);
+  if(W>H){
+    cluster('iron',4,7,6);cluster('iron',6,11,5);
+    cluster('copper',4,8,6);cluster('copper',6,11,5);
+    cluster('quartz',7,12,5);cluster('quartz',8,14,5);
+    cluster('iron',9,16,4);cluster('copper',9,16,4);
+  }else{ // portrait: tighter map, patches spread up and down
+    cluster('iron',3.5,6,6);cluster('iron',5,9,5);
+    cluster('copper',3.5,6.5,6);cluster('copper',5,9,5);
+    cluster('quartz',6,9.5,5);cluster('quartz',6.5,11,5);
+    cluster('iron',7,12,4);cluster('copper',7,12,4);
+  }
+  const maxRocks=Math.round(34*W*H/360);
   let rocks=0,guard=0;
-  while(rocks<34&&guard++<2000){
+  while(rocks<maxRocks&&guard++<2000){
     let x=Math.floor(R()*W),y=Math.floor(R()*H);const n=1+Math.floor(R()*4);
     for(let i=0;i<n;i++){
       if(x>=0&&y>=0&&x<W&&y<H&&!inHub(x,y,2)&&g[y][x].t==='grass'){g[y][x].t='rock';rocks++;}
@@ -263,6 +329,9 @@ let S, terrainCanvas;
 let tool='belt', gdir=0, recipe='gear', hover=null;
 function newGame(){
   const seed=(Math.random()*1e9)|0; R=rng(seed);
+  if(window.innerHeight>window.innerWidth*1.1){W=12;H=18;}else{W=24;H=15;}
+  HX=Math.floor(W/2)-1;HY=Math.floor(H/2)-1;
+  cv.width=W*T*DPR;cv.height=H*T*DPR;
   S={grid:genMap(),bs:[],money:250,strikes:0,maxStrikes:3,completed:0,earned:0,time:0,orders:[],nextOrder:40,oid:0,
      upg:{belt:0,miner:0,machine:0},pr:0,introduced:new Set(),paused:true,speed:1,over:false,floats:[],shake:0};
   const hub={type:'hub',x:HX,y:HY,dir:0};S.hub=hub;
@@ -285,6 +354,7 @@ function makeBuilding(type,x,y,dir){
   return b;
 }
 function canPlace(x,y,type){
+  if(!(type in COST)||type==='delete'||type==='inspect')return false;
   const c=cell(x,y);if(!c||c.t==='rock')return false;
   if(type==='miner'&&!ORE[c.t])return false;
   const e=c.b;
@@ -401,7 +471,6 @@ function float(x,y,text,color,life=1.4){S.floats.push({x:(x+.5)*T,y:(y+.5)*T,tex
 // ---------- rendering ----------
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const DPR=Math.min(2,window.devicePixelRatio||1);
-cv.width=W*T*DPR;cv.height=H*T*DPR;
 function buildTerrain(){
   terrainCanvas=document.createElement('canvas');terrainCanvas.width=W*T;terrainCanvas.height=H*T;
   const c=terrainCanvas.getContext('2d');
@@ -497,7 +566,7 @@ function render(){
   for(const b of S.bs)if(b.type!=='belt'&&b.type!=='splitter')drawBuilding(c,b,time);
   for(const b of S.bs)if(b.item){const [x,y]=itemPos(b);drawItem(c,b.item.t,x,y,7);}
   // ghost
-  if(hover&&tool&&!S.over){
+  if(hover&&tool&&tool!=='inspect'&&!S.over){
     const {x,y}=hover;
     if(tool==='delete'){c.strokeStyle='#ef5b5b';c.lineWidth=2;c.strokeRect(x*T+2,y*T+2,T-4,T-4);c.lineWidth=1;}
     else{
@@ -511,8 +580,9 @@ function render(){
   for(const f of S.floats){
     const a=Math.min(1,f.life/f.max*2),dy=(1-f.life/f.max)*30;
     c.globalAlpha=a;c.font='600 13px Inter,sans-serif';c.textAlign='center';c.textBaseline='middle';
-    const w=c.measureText(f.text).width+12;c.fillStyle='rgba(12,16,20,.85)';c.fillRect(f.x-w/2,f.y-dy-10,w,20);
-    c.fillStyle=f.color;c.fillText(f.text,f.x,f.y-dy);c.globalAlpha=1;
+    const w=c.measureText(f.text).width+12,fx=Math.max(w/2+2,Math.min(W*T-w/2-2,f.x));
+    c.fillStyle='rgba(12,16,20,.85)';c.fillRect(fx-w/2,f.y-dy-10,w,20);
+    c.fillStyle=f.color;c.fillText(f.text,fx,f.y-dy);c.globalAlpha=1;
   }
 }
 function makeGhost(x,y){const g={type:tool,x,y,dir:gdir,outQ:[],inQ:[],inv:{},recipe,ore:ORE[cell(x,y).t]||'ironOre',timer:0,item:null};return g;}
@@ -522,14 +592,18 @@ const $=id=>document.getElementById(id);
 const toolsEl=$('tools');
 TOOLS.forEach(t=>{
   const b=document.createElement('button');b.className='tool';b.dataset.tool=t.id;
-  b.innerHTML=`<img alt="" src="${toolIcon(t.id)}"><span>${t.name}</span>${t.cost?`<span class="cost">$${t.cost}</span>`:''}<span class="k">${t.key}</span>`;
-  b.onclick=()=>setTool(tool===t.id?null:t.id);toolsEl.appendChild(b);
+  b.innerHTML=`<img alt="" src="${toolIcon(t.id)}"><span class="full">${t.name}</span><span class="short">${SHORT[t.id]}</span>${t.cost?`<span class="cost">$${t.cost}</span>`:'<span class="cost mob">&nbsp;</span>'}<span class="k">${t.key}</span>`;
+  b.onclick=()=>setTool(tool===t.id?'inspect':t.id);toolsEl.appendChild(b);
 });
-function setTool(t){tool=t;document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));renderRecipes();}
+{const b=document.createElement('button');b.className='tool';b.id='rotBtn';b.title='Rotate (R)';
+ b.innerHTML=`<span class="arr">→</span><span class="full">Rotate</span><span class="short">Rotate</span><span class="k">R</span>`;
+ b.onclick=()=>{gdir=(gdir+1)%4;updateRot();};toolsEl.appendChild(b);}
+function updateRot(){const a=document.querySelector('#rotBtn .arr');if(a)a.style.transform=`rotate(${gdir*90}deg)`;}
+function setTool(t){tool=t||'inspect';document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool));renderRecipes();}
 function renderRecipes(){
-  const el=$('recipes');
+  const el=$('recipes');el.classList.toggle('show',tool==='assembler');
   el.innerHTML=`<span class="lbl">Assembler makes:</span>`+Object.keys(RECIPES).map(k=>`<button class="rcp${k===recipe?' on':''}" data-r="${k}"><img alt="" src="${ICON[k]}">${ITEMS[k].name}</button>`).join('')+
-    `<span class="hint">Pick one, then click an assembler to switch it.</span>`;
+    `<span class="hint">Pick one, then click an existing assembler to switch it.</span>`;
   el.querySelectorAll('.rcp').forEach(b=>b.onclick=()=>{recipe=b.dataset.r;if(tool!=='assembler')setTool('assembler');renderRecipes();});
 }
 function renderBook(){
@@ -553,10 +627,10 @@ function updateUI(){
     :'<div class="empty">No open orders. The next one is on its way.</div>';
   $('nextOrd').textContent=S.orders.length<MAX_ORDERS?'next in '+fmtT(S.nextOrder):'board full';
   const ue=$('upgs');
-  ue.innerHTML=UPG.map(u=>{const lv=S.upg[u.id],cost=Math.round(u.base*Math.pow(1.8,lv));
+  const uh=UPG.map(u=>{const lv=S.upg[u.id],cost=Math.round(u.base*Math.pow(1.8,lv));
     return `<div class="upg"><div class="n">${u.name} <span class="hint">Lv ${lv}</span><small>${u.desc}</small></div><button class="btn" data-u="${u.id}" ${S.money<cost?'disabled':''}>$${cost}</button></div>`;}).join('')+
     (()=>{const cost=300*Math.pow(2,S.pr);return `<div class="upg"><div class="n">Smooth things over<small>Win back one lost reputation point</small></div><button class="btn" data-u="pr" ${S.money<cost||S.strikes===0?'disabled':''}>$${cost}</button></div>`;})();
-  ue.querySelectorAll('button').forEach(b=>b.onclick=()=>buyUpg(b.dataset.u));
+  if(uh!==ue._h){ue._h=uh;ue.innerHTML=uh;ue.querySelectorAll('button').forEach(b=>b.onclick=()=>buyUpg(b.dataset.u));}
   $('bPause').classList.toggle('on',S.paused);$('bPause').textContent=S.paused?'Resume':'Pause';
   $('bFast').classList.toggle('on',S.speed>1);
   $('paused').hidden=!(S.paused&&!S.over&&$('overlay').hidden);
@@ -582,54 +656,79 @@ function describe(b){
 }
 
 // ---------- input ----------
-let drag=null;
+let drag=null,tipTimer=0;
+const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
 function tileOf(e){const r=cv.getBoundingClientRect();return{x:Math.floor((e.clientX-r.left)/r.width*W),y:Math.floor((e.clientY-r.top)/r.height*H)};}
 function act(x,y,mode,dir){
   if(!cell(x,y))return;
   if(mode==='del'){remove(x,y);return;}
   place(x,y,tool,dir);
 }
+function showTip(b,e,touch){
+  const tip=$('tip');tip.textContent=describe(b);tip.style.display='block';
+  const r=$('stage').getBoundingClientRect(),cr=cv.getBoundingClientRect();
+  if(touch){tip.style.left=(cr.left-r.left+8)+'px';tip.style.top=(cr.top-r.top+8)+'px';
+    clearTimeout(tipTimer);tipTimer=setTimeout(()=>tip.style.display='none',3500);return;}
+  let lx=e.clientX-r.left+14,ly=e.clientY-r.top+14;
+  if(lx>r.width-270)lx=e.clientX-r.left-270;if(ly>r.height-110)ly=e.clientY-r.top-100;
+  tip.style.left=Math.max(4,lx)+'px';tip.style.top=Math.max(4,ly)+'px';
+}
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{
   if(S.over)return;
-  const p=tileOf(e);cv.setPointerCapture(e.pointerId);
+  const p=tileOf(e);if(!cell(p.x,p.y))return;
+  cv.setPointerCapture(e.pointerId);hover=p;
+  const touch=e.pointerType!=='mouse';
+  if(touch)$('tip').style.display='none';
   if(e.button===2||tool==='delete'){drag={mode:'del',last:p};act(p.x,p.y,'del');return;}
   if(e.button!==0)return;
-  if(!tool){const b=cell(p.x,p.y)?.b;if(b&&b.type==='assembler'){const ks=Object.keys(RECIPES);b.recipe=ks[(ks.indexOf(b.recipe)+1)%ks.length];b.inv={};b.working=false;}return;}
+  const ex=cell(p.x,p.y).b;
+  if(tool==='inspect'){if(ex)showTip(ex,e,touch);return;}
+  if(ex&&ex.type===tool){drag={mode:'place',last:p,tapOn:ex};return;} // tap = rotate / set recipe
   drag={mode:'place',last:p};act(p.x,p.y,'place',gdir);
 });
 cv.addEventListener('pointermove',e=>{
-  const p=tileOf(e);hover=cell(p.x,p.y)?p:null;
-  const tip=$('tip');
-  const b=hover&&cell(p.x,p.y).b;
-  if(b&&!drag){tip.textContent=describe(b);tip.style.display='block';
-    const r=$('stage').getBoundingClientRect();let lx=e.clientX-r.left+14,ly=e.clientY-r.top+14;
-    if(lx>r.width-270)lx=e.clientX-r.left-270;if(ly>r.height-110)ly=e.clientY-r.top-100;tip.style.left=lx+'px';tip.style.top=ly+'px';}
-  else tip.style.display='none';
-  if(!drag)return;
+  const p=tileOf(e);const inside=!!cell(p.x,p.y);
+  if(e.pointerType==='mouse'||drag)hover=inside?p:null;
+  if(e.pointerType==='mouse'){
+    const b=inside&&cell(p.x,p.y).b;
+    if(b&&!drag)showTip(b,e,false);else $('tip').style.display='none';
+  }
+  if(!drag||!inside)return;
   while(drag.last.x!==p.x||drag.last.y!==p.y){
+    drag.tapOn=null;
     const dx=Math.sign(p.x-drag.last.x),dy=Math.sign(p.y-drag.last.y);
     const nx=dx?drag.last.x+dx:drag.last.x,ny=dx?drag.last.y:drag.last.y+dy;
     const d=dx>0?0:dx<0?2:dy>0?1:3;
     if(drag.mode==='place'&&tool==='belt'){
       const pb=cell(drag.last.x,drag.last.y)?.b;if(pb&&pb.type==='belt')pb.dir=d;
-      gdir=d;
+      gdir=d;updateRot();
     }
     drag.last={x:nx,y:ny};act(nx,ny,drag.mode,gdir);
   }
 });
-cv.addEventListener('pointerup',()=>{drag=null;});
-cv.addEventListener('pointerleave',()=>{hover=null;$('tip').style.display='none';});
+function endDrag(e){
+  if(drag&&drag.tapOn){
+    const b=drag.tapOn;
+    if(b.type==='assembler'&&b.recipe!==recipe){b.recipe=recipe;b.inv={};b.working=false;b.timer=0;float(b.x,b.y,'→ '+ITEMS[recipe].name,'#f2b33d');}
+    else{b.dir=(b.dir+1)%4;gdir=b.dir;updateRot();}
+  }
+  drag=null;
+  if(e&&e.pointerType!=='mouse')hover=null;
+}
+cv.addEventListener('pointerup',endDrag);
+cv.addEventListener('pointercancel',endDrag);
+cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hover=null;$('tip').style.display='none';}});
 window.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT')return;
   const k=e.key.toLowerCase();
   const t=TOOLS.find(t=>t.key.toLowerCase()===k);if(t){setTool(t.id);return;}
   if(k==='6')setTool('delete');
   if(k==='r'){
-    if(!tool&&hover){const b=cell(hover.x,hover.y).b;if(b&&b.type!=='hub')b.dir=(b.dir+(e.shiftKey?3:1))%4;}
-    else gdir=(gdir+(e.shiftKey?3:1))%4;
+    if(tool==='inspect'&&hover){const b=cell(hover.x,hover.y).b;if(b&&b.type!=='hub')b.dir=(b.dir+(e.shiftKey?3:1))%4;}
+    else{gdir=(gdir+(e.shiftKey?3:1))%4;updateRot();}
   }
-  if(k==='escape')setTool(null);
+  if(k==='escape'){if($('aside').classList.contains('open'))closeShop();else setTool('inspect');}
   if(k===' '){e.preventDefault();togglePause();}
   if(k==='f')S.speed=S.speed>1?1:2;
   updateUI();
@@ -638,6 +737,24 @@ function togglePause(){if(S.over||!$('overlay').hidden)return;S.paused=!S.paused
 $('bPause').onclick=togglePause;
 $('bFast').onclick=()=>{S.speed=S.speed>1?1:2;updateUI();};
 $('bHelp').onclick=()=>showHelp(true);
+let shopWasPaused=false;
+$('bShop').onclick=()=>{shopWasPaused=S.paused;if(!S.over)S.paused=true;$('aside').classList.add('open');updateUI();};
+function closeShop(){$('aside').classList.remove('open');if(!S.over)S.paused=shopWasPaused;updateUI();}
+$('bClose').onclick=closeShop;
+
+// ---------- layout ----------
+function layout(){
+  const mob=isMobile(),box=$('ordersBox');
+  if(mob&&box.parentNode!==$('ordersSlot'))$('ordersSlot').appendChild(box);
+  if(!mob&&box.parentNode!==$('aside'))$('aside').insertBefore(box,$('aside').children[1]);
+  if(!mob)$('aside').classList.remove('open');
+  if(mob){
+    const r=$('stage').getBoundingClientRect();const s=Math.min(r.width/W,r.height/H);
+    cv.style.width=Math.floor(s*W)+'px';cv.style.height=Math.floor(s*H)+'px';
+  }else{cv.style.width='100%';cv.style.height='auto';}
+}
+window.addEventListener('resize',layout);
+if(window.ResizeObserver)new ResizeObserver(()=>{if(isMobile())layout();}).observe($('stage'));
 
 // ---------- overlays ----------
 function best(){try{return +localStorage.getItem('throughput-best')||0;}catch(e){return 0;}}
@@ -656,11 +773,12 @@ function showHelp(midGame){
     <li>A missed order costs one reputation point. Lose three and the shift ends. Demand rises with every order you ship, and over time.</li>
   </ul>
   <p class="muted">Removing anything gives a full refund, so rebuild freely. You can build while paused.</p>
-  <p class="muted"><kbd>1</kbd>–<kbd>5</kbd> tools · <kbd>X</kbd> remove · <kbd>R</kbd> rotate (<kbd>Shift</kbd>+<kbd>R</kbd> back) · <kbd>Esc</kbd> no tool, then click an assembler to cycle its recipe · <kbd>Space</kbd> pause · <kbd>F</kbd> 2× speed</p>
+  <p class="muted"><b>Touch:</b> drag to lay belts. Tap a building with its own tool to rotate it (or, with Assembler, to switch its recipe). Use Remove to delete, Inspect to see why something is stuck, Rotate to turn the next piece, and Shop for upgrades and the recipe book.</p>
+  <p class="muted desk"><kbd>1</kbd>–<kbd>5</kbd> tools · <kbd>X</kbd> remove · <kbd>I</kbd> inspect · <kbd>R</kbd> rotate (<kbd>Shift</kbd>+<kbd>R</kbd> back) · right-drag removes · <kbd>Space</kbd> pause · <kbd>F</kbd> 2× speed</p>
   <button class="go" id="goBtn">${midGame?'Back to work':'Start shift'}</button>
   ${best()?`<p class="muted">Best shift so far: ${best()} orders shipped.</p>`:''}</div>`;
   $('goBtn').onclick=()=>{ov.hidden=true;S.paused=midGame?wasPaused:false;updateUI();};
-  $('goBtn').focus();
+  $('goBtn').focus({preventScroll:true});ov.querySelector('.card').scrollTop=0;
   updateUI();
 }
 function gameOver(){
@@ -671,7 +789,7 @@ function gameOver(){
   <ul><li>Orders shipped: <b>${S.completed}</b>${S.completed>b?' (new best)':''}</li><li>Revenue: <b>$${Math.floor(S.earned)}</b></li><li>Peak demand level: <b>${level()}</b></li></ul>
   <p class="muted">Each shift has a new map. Tip: build spare capacity for the basics early; later orders stack up fast.</p>
   <button class="go" id="goBtn">New shift</button></div>`;
-  $('goBtn').onclick=()=>{newGame();ov.hidden=true;S.paused=false;updateUI();};
+  $('goBtn').onclick=()=>{newGame();layout();ov.hidden=true;S.paused=false;updateUI();};
   updateUI();
 }
 
@@ -684,7 +802,7 @@ function frame(now){
   uiT+=dt;if(uiT>.2){uiT=0;updateUI();}
   requestAnimationFrame(frame);
 }
-newGame();setTool('belt');renderBook();showHelp(false);
+newGame();setTool('belt');renderBook();layout();showHelp(false);
 window.__T={get S(){return S},place,step,remove,setRecipe:r=>recipe=r,genOrder};
 requestAnimationFrame(frame);
 })();
