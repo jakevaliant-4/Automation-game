@@ -137,8 +137,8 @@ const LEVELS=[
    quota:{robot:5},budget:1000,tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:80,cost:750},limit:600},
 ];
 function loadCamp(){try{return JSON.parse(localStorage.getItem('throughput-camp'))||{};}catch(e){return {};}}
-function saveCamp(d){try{localStorage.setItem('throughput-camp',JSON.stringify(d));}catch(e){}}
-function starsFor(i,rec){const L=LEVELS[i];rec=rec||loadCamp()[i];if(!rec)return 0;return 1+(rec.t<=L.par.time?1:0)+(rec.c<=L.par.cost?1:0);}
+function saveCamp(d){try{localStorage.setItem('throughput-camp',JSON.stringify(d));}catch(e){}cloudPush();}
+function starsFor(i,rec){const L=LEVELS[i];rec=rec||loadCamp()[i];if(!rec)return 0;return 1+(rec.t!=null&&rec.t<=L.par.time?1:0)+(rec.c!=null&&rec.c<=L.par.cost?1:0);}
 function unlocked(i){return i===0||!!loadCamp()[i-1];}
 function starHTML(n){return '<span class="stars">'+[0,1,2].map(k=>k<n?'★':'<span class="off">★</span>').join('')+'</span>';}
 
@@ -341,9 +341,10 @@ function lhSave(){
     contracts:S.contracts,nextContract:S.nextContract,time:S.time,saved:Date.now(),cam:{x:cam.x,y:cam.y,z:cam.z},msg:S.msg,
     bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&b.filters.some(Boolean)?b.filters:0)])};
   try{localStorage.setItem('throughput-lh',JSON.stringify(d));}catch(e){}
+  cloudPush();
 }
 function lhLoad(){try{return JSON.parse(localStorage.getItem('throughput-lh'));}catch(e){return null;}}
-function lhClear(){try{localStorage.removeItem('throughput-lh');}catch(e){}}
+function lhClear(){try{localStorage.removeItem('throughput-lh');}catch(e){}cloudPush();}
 function newLevel(i){
   const L=LEVELS[i];
   S=baseState();S.mode='camp';S.level=i;
@@ -1256,7 +1257,7 @@ new ResizeObserver(()=>layout()).observe($('stage'));
 
 // ---------- screens ----------
 function bestShift(){try{return +localStorage.getItem('throughput-best')||0;}catch(e){return 0;}}
-function setBestShift(v){try{localStorage.setItem('throughput-best',v);}catch(e){}}
+function setBestShift(v){try{localStorage.setItem('throughput-best',v);}catch(e){}cloudPush();}
 function totalStars(){return LEVELS.reduce((a,_,i)=>a+starsFor(i),0);}
 let screenEl=null;
 function showScreen(el){
@@ -1294,7 +1295,8 @@ function showMenu(){
 function settingsRows(){
   const rows=UI.h(`<div class="rows">
     <button class="row" data-k="sound">${G(UI.muted?'mute':'sound')}<span class="row__label">Sound</span><span class="switch${UI.muted?'':' is-on'}"></span></button>
-    <button class="row" data-k="motion">${G('motion')}<span class="row__label">Reduce motion</span><span class="switch${UI.reduced()?' is-on':''}"></span></button></div>`);
+    <button class="row" data-k="motion">${G('motion')}<span class="row__label">Reduce motion</span><span class="switch${UI.reduced()?' is-on':''}"></span></button>
+    <div class="row" style="cursor:default">${G(Cloud.ready?'check':'station')}<span class="row__label">Progress<small>${Cloud.ready?'Saved to your account':'Saved on this device'}</small></span></div></div>`);
   rows.querySelector('[data-k=sound]').onclick=e=>{UI.setMuted(!UI.muted);e.currentTarget.querySelector('.switch').classList.toggle('is-on',!UI.muted);e.currentTarget.querySelector('.glyph').outerHTML=G(UI.muted?'mute':'sound');UI.sound('tick');};
   rows.querySelector('[data-k=motion]').onclick=e=>{const on=!document.documentElement.classList.contains('reduce-motion');UI.setReduceMotion(on);e.currentTarget.querySelector('.switch').classList.toggle('is-on',on);UI.sound('tick');};
   return rows;
@@ -1353,8 +1355,8 @@ function showBrief(i){
   const body=`<div class="quote">${G('flag')}<span>${L.brief}</span></div>
     <div class="section-label">Ship to hub</div><div class="kv">${Object.entries(L.quota).map(([k,n])=>`<span class="chip">${itemImg(k)}${n} ${ITEMS[k].name}</span>`).join('')}</div>
     <div class="tile-grid">
-      <div class="stat-tile${rec&&rec.t<=L.par.time?' is-hit':''}"><span class="k">${G('star')}${G('clock')}Time par</span><span class="v">${L.par.time}s${rec?`<small>best ${fmtS(rec.t)}</small>`:''}</span></div>
-      <div class="stat-tile${rec&&rec.c<=L.par.cost?' is-hit':''}"><span class="k">${G('star')}${G('coin')}Cost par</span><span class="v">$${L.par.cost}${rec?`<small>best $${rec.c}</small>`:''}</span></div>
+      <div class="stat-tile${rec&&rec.t!=null&&rec.t<=L.par.time?' is-hit':''}"><span class="k">${G('star')}${G('clock')}Time par</span><span class="v">${L.par.time}s${rec&&rec.t!=null?`<small>best ${fmtS(rec.t)}</small>`:''}</span></div>
+      <div class="stat-tile${rec&&rec.c!=null&&rec.c<=L.par.cost?' is-hit':''}"><span class="k">${G('star')}${G('coin')}Cost par</span><span class="v">$${L.par.cost}${rec&&rec.c!=null?`<small>best $${rec.c}</small>`:''}</span></div>
       <div class="stat-tile"><span class="k">${G('coin')}Budget</span><span class="v">$${L.budget}</span></div>
       <div class="stat-tile"><span class="k">${G('clock')}Limit</span><span class="v">${fmtT(L.limit)}</span></div>
     </div>${np}`;
@@ -1367,14 +1369,14 @@ function showBrief(i){
 function levelWin(){
   S.over=true;S.paused=true;
   const i=S.level,L=LEVELS[i],t=S.time,c=buildCost(),camp=loadCamp(),prev=camp[i];
-  const rec={t:prev?Math.min(prev.t,t):t,c:prev?Math.min(prev.c,c):c};camp[i]=rec;saveCamp(camp);
+  const rec={t:prev&&prev.t!=null?Math.min(prev.t,t):t,c:prev&&prev.c!=null?Math.min(prev.c,c):c};camp[i]=rec;saveCamp(camp);
   const tHit=t<=L.par.time,cHit=c<=L.par.cost,runStars=1+(tHit?1:0)+(cHit?1:0),next=i+1<LEVELS.length;
   UI.sound('win');
   UI.modal({icon:'trophy',tone:'good',title:'Outpost online',sub:L.name,
     body:`<div style="display:flex;justify-content:center">${UI.stars(runStars,{lg:true,animate:true})}</div>
       <div class="tile-grid" style="grid-template-columns:1fr 1fr">
-        <div class="stat-tile${tHit?' is-hit':''}"><span class="k">${G(tHit?'check':'clock')}${L.par.time}s par</span><span class="v">${fmtS(t)}${prev&&t<prev.t?'<small>best</small>':''}</span></div>
-        <div class="stat-tile${cHit?' is-hit':''}"><span class="k">${G(cHit?'check':'coin')}$${L.par.cost} par</span><span class="v">$${c}${prev&&c<prev.c?'<small>best</small>':''}</span></div></div>`,
+        <div class="stat-tile${tHit?' is-hit':''}"><span class="k">${G(tHit?'check':'clock')}${L.par.time}s par</span><span class="v">${fmtS(t)}${prev&&prev.t!=null&&t<prev.t?'<small>best</small>':''}</span></div>
+        <div class="stat-tile${cHit?' is-hit':''}"><span class="k">${G(cHit?'check':'coin')}$${L.par.cost} par</span><span class="v">$${c}${prev&&prev.c!=null&&c<prev.c?'<small>best</small>':''}</span></div></div>`,
     actions:[{label:'Retry',kind:'secondary',icon:'reset',onClick:()=>showBrief(i)},next?{label:'Next',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
 }
 function levelFail(){
@@ -1451,6 +1453,56 @@ $('bMenu').onclick=showPauseMenu;
 $('pCashBtn').onclick=()=>{UI.sound('tick');openBook();};
 $('bUndo').onclick=()=>{undo();UI.sound('tick');renderTray();};
 $('bRot').onclick=rotateAction;
+
+// ---------- account save (artifact db: data/users/<id>/save, private to each player) ----------
+// Local storage stays as the fast cache; the account copy follows the player across devices.
+const Cloud={doc:null,ready:false,timer:0,busy:false,again:false,grantApplied:null};
+function readLocal(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
+function mergeCamp(a,b){const out={};for(const k of new Set([...Object.keys(a||{}),...Object.keys(b||{})])){const x=(a||{})[k],y=(b||{})[k];
+  if(!x||!y){out[k]=x||y;continue;}const mn=(p,q)=>p==null?q:q==null?p:Math.min(p,q);out[k]={t:mn(x.t,y.t),c:mn(x.c,y.c)};if(out[k].t==null&&out[k].c==null)out[k].restored=true;}return out;}
+function cloudPayload(){return {camp:readLocal('throughput-camp')||{},best:bestShift(),lh:readLocal('throughput-lh'),grantApplied:Cloud.grantApplied,updated:Date.now()};}
+function cloudPush(){if(!Cloud.ready)return;clearTimeout(Cloud.timer);Cloud.timer=setTimeout(cloudWrite,1200);}
+async function cloudWrite(){
+  if(Cloud.busy){Cloud.again=true;return;}Cloud.busy=true;
+  try{
+    // merge with the account copy first, so another device's progress (or a restore) is never overwritten
+    const pay=cloudPayload();
+    try{const snap=await withTimeout(Cloud.doc.get(),8000);if(snap.exists){const r=snap.data();
+      pay.camp=mergeCamp(pay.camp,r.camp||{});pay.best=Math.max(pay.best,+r.best||0);
+      if(r.lh&&(!pay.lh||(r.lh.saved||0)>(pay.lh.saved||0)))pay.lh=r.lh;
+      if(!pay.grantApplied&&r.grantApplied)pay.grantApplied=Cloud.grantApplied=r.grantApplied;
+      try{localStorage.setItem('throughput-camp',JSON.stringify(pay.camp));}catch(e){}}}catch(e){}
+    await Cloud.doc.set(pay);
+  }catch(e){if(e&&e.code==='unavailable')setTimeout(cloudPush,2500);}
+  Cloud.busy=false;if(Cloud.again){Cloud.again=false;cloudPush();}
+}
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),ms))]);
+async function cloudInit(){
+  if(!window.claude||!window.claude.use)return;
+  try{
+    const [db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+    if(!db||!user)return;
+    const uid=await user.id();if(!uid)return;
+    Cloud.doc=db.doc('data/users/'+uid+'/save');
+    const snap=await withTimeout(Cloud.doc.get(),10000);
+    const remote=snap.exists?snap.data():{};
+    Cloud.grantApplied=remote.grantApplied||null;
+    let camp=mergeCamp(readLocal('throughput-camp')||{},remote.camp||{});
+    // one-time progress restore the owner was given (grants/campaign: {id, clearedThrough})
+    try{const g=await withTimeout(db.doc('grants/campaign').get(),8000);
+      if(g.exists&&await user.isOwner()){const gd=g.data();if(gd.id&&gd.id!==Cloud.grantApplied){
+        for(let i=0;i<Math.min(+gd.clearedThrough||0,LEVELS.length);i++)if(!camp[i])camp[i]={restored:true};
+        Cloud.grantApplied=gd.id;}}}catch(e){}
+    try{localStorage.setItem('throughput-camp',JSON.stringify(camp));}catch(e){}
+    const best=Math.max(bestShift(),+remote.best||0);try{localStorage.setItem('throughput-best',best);}catch(e){}
+    const llh=readLocal('throughput-lh'),rlh=remote.lh;
+    if(rlh&&(!llh||(rlh.saved||0)>(llh.saved||0))){try{localStorage.setItem('throughput-lh',JSON.stringify(rlh));}catch(e){}}
+    Cloud.ready=true;await cloudWrite();
+    if(screenEl&&screenEl.querySelector('#mCamp'))showMenu();
+    else if(screenEl&&screenEl.querySelector('.omap'))showLevels();
+  }catch(e){}
+}
+cloudInit();
 
 // ---------- loop ----------
 let last=performance.now(),uiT=0,saveT=0;
