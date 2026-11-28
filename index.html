@@ -193,6 +193,12 @@ button,.tool,.rcp{touch-action:manipulation}
 .onode:focus{outline:none}
 .halo{paint-order:stroke;stroke:#141b22;stroke-width:4px;stroke-linejoin:round}
 .card:has(.omap){width:min(560px,100%,calc((100dvh - 190px)*.61 + 46px))}
+.sidegrid{display:grid;grid-template-areas:". u ." "l m r" ". d .";grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:12px 0}
+.sidegrid .side{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);min-width:0}
+.sidegrid .side small{color:#5fc8b4;font-size:11px}
+.sidegrid select{font:inherit;font-size:13px;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px;width:100%}
+.sidegrid .mid img{width:48px;height:48px;display:block}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
 .maphead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .maphead .go{margin-top:0;padding:7px 14px;font-size:14px}
 .maphead p{margin:2px 0 0}
@@ -327,7 +333,7 @@ const NEW_PIECE={
   miner:'Drills sit on ore and push it out of their arrow side.',
   assembler:'Assemblers combine parts. Pick the recipe below the map.',
   splitter:'Splitters take items from any side and deal them out the other sides in turn. Amber arrows show where items will come out; full machines are skipped.',
-  filter:'Give a splitter a filter item and that item only leaves by its teal arrow. Everything else is shared out the other sides. Pick the item below the map and rotate to aim the teal arrow.',
+  filter:'Each side of a splitter can have its own filter. Items go out the side set to them; anything else is shared among the sides left on Any. Tap a splitter with the Split tool to set its sides.',
   tunnel:'Place two tunnels facing the same way, up to 4 tiles apart. Items go in the first and come out the second, under rocks, belts or anything else.',
 };
 
@@ -449,7 +455,7 @@ const TOOLICON={};
 function toolIcon(id){
   if(TOOLICON[id])return TOOLICON[id];
   const oc=document.createElement('canvas');oc.width=oc.height=64;const c=oc.getContext('2d');c.translate(32,32);
-  const fake={icon:true,x:0,y:0,dir:0,type:id,outQ:[],inQ:[],inv:{},recipe:'gear',filter:null,ore:'ironOre',timer:0,item:null,role:'in',partner:1};
+  const fake={icon:true,x:0,y:0,dir:0,type:id,outQ:[],inQ:[],inv:{},recipe:'gear',filters:[null,null,null,null],ore:'ironOre',timer:0,item:null,role:'in',partner:1};
   c.scale(64/T*.9,64/T*.9);c.translate(-T/2,-T/2);
   if(id==='delete'){c.strokeStyle='#ef5b5b';c.lineWidth=5;c.lineCap='round';c.beginPath();c.moveTo(10,10);c.lineTo(30,30);c.moveTo(30,10);c.lineTo(10,30);c.stroke();}
   else if(id==='pan')drawBuilding(c,{type:'pan',x:0,y:0},0,true);
@@ -533,7 +539,8 @@ function genLevelMap(L,landscape){
 
 // ---------- state ----------
 let S, terrainCanvas;
-let tool='belt', gdir=0, recipe='gear', filterSel=null, hover=null;
+let tool='belt', gdir=0, recipe='gear', splitTpl=[null,null,null,null], hover=null;
+const SIDE_NAMES=['Right','Down','Left','Up'];
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const DPR=Math.min(2,window.devicePixelRatio||1);
 const isPortrait=()=>window.innerHeight>window.innerWidth*1.1;
@@ -579,7 +586,7 @@ function newLongHaul(data){
   if(data){
     for(const [type,x,y,dir,extra] of data.bs){const c=cell(x,y);if(!c||c.b||!(type in COST||type==='sorter')||c.t==='rock'||(type==='miner'&&!ORE[c.t]))continue;
       const ty=type==='sorter'?'splitter':type;
-      const b=makeBuilding(ty,x,y,dir);if(ty==='assembler'&&RECIPES[extra])b.recipe=extra;if(ty==='splitter')b.filter=ITEMS[extra]?extra:null;c.b=b;S.bs.push(b);}
+      const b=makeBuilding(ty,x,y,dir);if(ty==='assembler'&&RECIPES[extra])b.recipe=extra;if(ty==='splitter'){b.filters=[null,null,null,null];if(Array.isArray(extra))extra.forEach((f,k)=>{if(ITEMS[f])b.filters[k]=f;});else if(ITEMS[extra])b.filters[dir]=extra;}c.b=b;S.bs.push(b);}
     relink();
   }
   clampCam();
@@ -588,7 +595,7 @@ function lhSave(){
   if(!S||S.mode!=='lh')return;
   const d={v:1,seed:S.seed,money:S.money,owned:[...S.owned],bought:S.bought,res:[...S.res],upg:S.upg,shipped:S.shipped,ms:S.ms,
     contracts:S.contracts,nextContract:S.nextContract,time:S.time,saved:Date.now(),cam:{x:cam.x,y:cam.y,z:cam.z},msg:S.msg,
-    bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||b.filter||0])};
+    bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&b.filters.some(Boolean)?b.filters:0)])};
   try{localStorage.setItem('throughput-lh',JSON.stringify(d));}catch(e){}
 }
 function lhLoad(){try{return JSON.parse(localStorage.getItem('throughput-lh'));}catch(e){return null;}}
@@ -612,7 +619,7 @@ function makeBuilding(type,x,y,dir){
   const b={type,x,y,dir,util:0};
   if(type==='belt')b.items=[];
   if(type==='splitter'||type==='sorter'||type==='tunnel'){b.item=null;b.rr=0;}
-  if(type==='splitter')b.filter=filterSel;
+  if(type==='splitter')b.filters=splitTpl.slice();
   if(type==='tunnel'){b.role='in';b.partner=null;b.dist=1;}
   if(type==='miner'){b.timer=0;b.outQ=[];b.ore=ORE[S.grid[y][x].t];}
   if(type==='smelter'){b.inQ=[];b.cur=null;b.timer=0;b.outQ=[];}
@@ -632,7 +639,7 @@ function canPlace(x,y,type){
 
 // ---------- undo history: one entry per gesture ----------
 let hist=[],curOps=null;
-const snap=b=>b&&b.type!=='hub'?{type:b.type,dir:b.dir,recipe:b.recipe,filter:b.filter}:null;
+const snap=b=>b&&b.type!=='hub'?{type:b.type,dir:b.dir,recipe:b.recipe,filters:b.filters&&b.filters.slice()}:null;
 function record(x,y){if(!curOps||curOps.some(o=>o.x===x&&o.y===y))return;curOps.push({x,y,before:snap(cell(x,y).b)});}
 function beginOp(){curOps=[];}
 function endOp(){if(curOps&&curOps.length){hist.push(curOps);if(hist.length>60)hist.shift();}curOps=null;updateUndo();}
@@ -648,9 +655,9 @@ function undo(){
     const c=cell(o.x,o.y),cur=c.b,bf=o.before;if(cur&&cur.type==='hub')continue;
     if(cur&&bf&&cur.type===bf.type){cur.dir=bf.dir;
       if(bf.type==='assembler'&&cur.recipe!==bf.recipe){cur.recipe=bf.recipe;cur.inv={};cur.working=false;cur.timer=0;}
-      if(bf.type==='splitter')cur.filter=bf.filter;continue;}
+      if(bf.type==='splitter')cur.filters=bf.filters.slice();continue;}
     if(cur)remove(o.x,o.y);
-    if(bf){const b=makeBuilding(bf.type,o.x,o.y,bf.dir);if(bf.type==='assembler')b.recipe=bf.recipe;if(bf.type==='splitter')b.filter=bf.filter;c.b=b;S.bs.push(b);S.money-=COST[bf.type];}
+    if(bf){const b=makeBuilding(bf.type,o.x,o.y,bf.dir);if(bf.type==='assembler')b.recipe=bf.recipe;if(bf.type==='splitter')b.filters=bf.filters.slice();c.b=b;S.bs.push(b);S.money-=COST[bf.type];}
   }
   relink();updateUndo();updateUI();
 }
@@ -663,7 +670,6 @@ function place(x,y,type,dir){
   const c=cell(x,y),e=c.b;
   if(e&&e.type===type){
     if(type==='assembler'){if(e.recipe!==recipe)setRecipeOn(e);}
-    else if(type==='splitter'){e.filter=filterSel;e.dir=dir;}
     else e.dir=dir;
     relink();return true;
   }
@@ -732,8 +738,9 @@ function step(dt){
         break;}
       case 'splitter':
         if(b.item){b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;const back=(b.item.ed+2)%4;
-          if(b.filter&&b.item.t===b.filter){if(push(b,b.item.t,b.dir))b.item=null;} // filtered item: teal side only
-          else for(let k=0;k<4;k++){const d=(b.rr+k)%4;if(d===back||(b.filter&&d===b.dir))continue;if(push(b,b.item.t,d)){b.rr=(d+1)%4;b.item=null;break;}}}}
+          // sides filtered to this item take it; otherwise it's shared among the unfiltered (Any) sides
+          const fl=b.filters,t=b.item.t,match=fl.some((f,d)=>f===t&&d!==back);
+          for(let k=0;k<4;k++){const d=(b.rr+k)%4;if(d===back||(match?fl[d]!==t:!!fl[d]))continue;if(push(b,t,d)){b.rr=(d+1)%4;b.item=null;break;}}}}
         break;
       case 'sorter':
         if(b.item){b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;
@@ -881,16 +888,18 @@ function drawSplitter(c,b){
     if(!b.icon&&S){const nb=cell(b.x+DX[d],b.y+DY[d])?.b;out=acceptsFrom(nb,d);
       inn=!!nb&&!out&&nb.dir===(d+2)%4;}
     c.save();c.translate(cx,cy);c.rotate(d*Math.PI/2);
-    if(b.filter&&d===b.dir){const on=out||!!b.icon;c.globalAlpha*=on?1:.45;c.strokeStyle='#5fc8b4';c.lineWidth=3.5;c.beginPath();c.moveTo(10,0);c.lineTo(T/2-9,0);c.stroke();
-      c.fillStyle='#5fc8b4';c.beginPath();c.moveTo(T/2-1,0);c.lineTo(T/2-10,-7);c.lineTo(T/2-10,7);c.closePath();c.fill();c.globalAlpha/=on?1:.45;}
+    const f=b.filters&&b.filters[d];
+    if(f){const on=out||!!b.icon;c.globalAlpha*=on?1:.45;
+      c.fillStyle='#5fc8b4';c.beginPath();c.moveTo(T/2-1,0);c.lineTo(T/2-5,-4.5);c.lineTo(T/2-5,4.5);c.closePath();c.fill();
+      c.fillStyle='#0e1a19';c.beginPath();c.arc(10.5,0,6.2,0,7);c.fill();c.strokeStyle='#5fc8b4';c.lineWidth=1.3;c.stroke();
+      c.translate(10.5,0);c.rotate(-d*Math.PI/2);drawItem(c,f,0,0,4.4);c.globalAlpha/=on?1:.45;}
     else if(out){c.strokeStyle='#f2b33d';c.lineWidth=3;c.beginPath();c.moveTo(6,0);c.lineTo(T/2-9,0);c.stroke();
       c.fillStyle='#f2b33d';c.beginPath();c.moveTo(T/2-2,0);c.lineTo(T/2-10,-6);c.lineTo(T/2-10,6);c.closePath();c.fill();}
     else if(inn){c.strokeStyle='rgba(242,179,61,.35)';c.lineWidth=3;c.beginPath();c.moveTo(T/2-3,0);c.lineTo(8,0);c.stroke();}
     else{c.fillStyle='rgba(138,114,48,.5)';c.fillRect(T/2-7,-1.5,4,3);}
     c.restore();
   }
-  if(b.filter){c.fillStyle='#0e1a19';c.beginPath();c.arc(cx,cy,9,0,7);c.fill();c.strokeStyle='#5fc8b4';c.lineWidth=1.5;c.stroke();drawItem(c,b.filter,cx,cy,6);}
-  else{c.fillStyle='#f2b33d';c.beginPath();c.arc(cx,cy,5,0,7);c.fill();}
+  if(!(b.filters&&b.filters.some(Boolean))){c.fillStyle='#f2b33d';c.beginPath();c.arc(cx,cy,4,0,7);c.fill();}
   c.lineWidth=1;
 }
 function drawBelt(c,b,time,kind){
@@ -1031,7 +1040,7 @@ function render(){
 function makeGhost(x,y){
   let role='in';
   if(tool==='tunnel')for(let k=1;k<=TUNNEL_RANGE;k++){const o=cell(x-DX[gdir]*k,y-DY[gdir]*k)?.b;if(o&&o.type==='tunnel'&&o.dir===gdir){if(o.role==='in'&&(!o.partner||o.partner.x===x&&o.partner.y===y))role='out';break;}}
-  return {type:tool,x,y,dir:gdir,outQ:[],inQ:[],inv:{},recipe,filter:filterSel,ore:ORE[cell(x,y).t]||'ironOre',timer:0,item:null,role,partner:1};
+  return {type:tool,x,y,dir:gdir,outQ:[],inQ:[],inv:{},recipe,filters:splitTpl,ore:ORE[cell(x,y).t]||'ironOre',timer:0,item:null,role,partner:1};
 }
 
 // ---------- UI ----------
@@ -1063,9 +1072,10 @@ function renderPicker(){
     el.querySelectorAll('.rcp').forEach(b=>b.onclick=()=>{recipe=b.dataset.r;renderPicker();});
   }else if(tool==='splitter'){
     el.classList.add('show');el.hidden=false;
-    el.innerHTML=`<span class="lbl">Teal arrow gets:</span><button class="rcp${!filterSel?' on':''}" data-r="">Nothing (even split)</button>`+Object.keys(ITEMS).map(k=>`<button class="rcp${k===filterSel?' on':''}" data-r="${k}"><img alt="" src="${ICON[k]}">${ITEMS[k].name}</button>`).join('')+
-      `<span class="hint">Tap an existing splitter to give it this filter; tap again to turn its teal arrow.</span>`;
-    el.querySelectorAll('.rcp').forEach(b=>b.onclick=()=>{filterSel=b.dataset.r||null;renderPicker();});
+    const any=!splitTpl.some(Boolean);
+    el.innerHTML=`<span class="lbl">New splitters:</span>`+(any?'<span class="rcp">Even split</span>':[3,0,1,2].filter(d=>splitTpl[d]).map(d=>`<span class="rcp">${SIDE_NAMES[d]}: <img alt="" src="${ICON[splitTpl[d]]}">${ITEMS[splitTpl[d]].name}</span>`).join(''))+
+      `<button class="rcp on" id="tplEdit">Set sides</button>${any?'':'<button class="rcp" id="tplClear">Clear</button>'}<span class="hint">Tap a placed splitter to set its sides.</span>`;
+    bind('tplEdit',()=>openSplitEditor(null));bind('tplClear',()=>{splitTpl=[null,null,null,null];renderPicker();});
   }else{el.classList.remove('show');el.hidden=true;el.innerHTML='';}
 }
 const f1=x=>Number(x.toFixed(1));
@@ -1173,7 +1183,7 @@ function describe(b){
   const am=machMult();
   switch(b.type){
     case 'belt':return `Belt · up to ${f1(60*beltSpeed()/BGAP)} items/min (2 per tile)`+(b.items.length?'\nCarrying '+b.items.map(i=>n(i.t)).join(', '):'');
-    case 'splitter':if(b.filter)return `Splitter filtering ${n(b.filter)}\n${n(b.filter)} only leaves by the teal arrow. Everything else is shared out the other sides, skipping any that can't take it.`;return 'Splitter\nTakes items from any side and deals them out every other side in turn. Amber arrows mark the sides that can take items. A full machine is skipped, so extras carry on down the line.';
+    case 'splitter':if(b.filters.some(Boolean))return 'Splitter with filters\n'+[3,0,1,2].map(d=>`${SIDE_NAMES[d]}: ${b.filters[d]?n(b.filters[d]):'Any'}`).join(' · ')+'\nEach item goes out a side set to it; anything else is shared among the Any sides. Tap with the Split tool to change.';return 'Splitter\nTakes items from any side and deals them out every other side in turn. Amber arrows mark the sides that can take items. A full machine is skipped, so extras carry on down the line.';
     case 'tunnel':return b.role==='out'?'Tunnel exit\nItems come up here and continue forward.':b.partner?`Tunnel entrance\nLinked to an exit ${b.dist} tiles ahead.`:'Tunnel entrance with no exit\nPlace another tunnel facing the same way, up to 4 tiles ahead.';
     case 'miner':return `Drill on ${n(b.ore)} · ${f1(60/MINER_TIME*minerMult())} ore/min max`+pct+(b.outQ.length?'\nOutput blocked: nothing is taking ore from its front.':'');
     case 'smelter':return `Smelter${b.cur?' · '+f1(60/SMELT[b.cur].time*am)+'/min max':''}`+pct+`\nQueue: ${b.inQ.length}/4${b.cur?', smelting '+n(b.cur):', waiting for ore'}${b.outQ.length>=2?'\nOutput blocked: clear its front side.':''}`;
@@ -1231,6 +1241,7 @@ function showTip(b,e,touch){
 }
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{
+  mapTapT=performance.now();
   if(S.over||!$('overlay').hidden)return;
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(S.mode==='lh'&&ptrs.size===2){ // second finger: switch to pinch/pan and take back what the first finger did
@@ -1287,7 +1298,7 @@ function endDrag(e){
   if(drag&&drag.tapOn){
     const b=drag.tapOn;record(b.x,b.y);
     if(b.type==='assembler'&&b.recipe!==recipe)setRecipeOn(b);
-    else if(b.type==='splitter'&&b.filter!==filterSel){b.filter=filterSel;float(b.x,b.y,filterSel?'Filter: '+ITEMS[filterSel].name:'Even split','#5fc8b4');}
+    else if(b.type==='splitter'){drag=null;curOps=null;if(e&&e.pointerType!=='mouse')hover=null;openSplitEditor(b);return;}
     else{b.dir=(b.dir+1)%4;gdir=b.dir;updateRot();relink();}
   }else if(drag&&drag.mode==='place'&&tool==='tunnel'&&e&&drag.start){
     // drag from entrance to exit: both ends face the drag direction
@@ -1301,7 +1312,7 @@ function endDrag(e){
   drag=null;endOp();
   if(e&&e.pointerType!=='mouse')hover=null;
 }
-cv.addEventListener('pointerup',endDrag);
+cv.addEventListener('pointerup',e=>{mapTapT=performance.now();endDrag(e);});
 cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;drag=null;endOp();});
 cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hover=null;$('tip').style.display='none';}});
 window.addEventListener('keydown',e=>{
@@ -1353,9 +1364,11 @@ window.addEventListener('resize',layout);
 if(window.ResizeObserver)new ResizeObserver(()=>{if(isMobile())layout();}).observe($('stage'));
 
 // ---------- overlays ----------
-let ovClose=null;
+let ovClose=null,ovOpened=0,mapTapT=-1e9;
+// a tap on the map can open a dialog; ignore the click the browser sends right after, so it can't hit a button in it
+$('overlay').addEventListener('click',e=>{if(performance.now()-ovOpened<400){e.stopPropagation();e.preventDefault();}},true);
 function overlay(html,onClose){
-  const ov=$('overlay');ov.hidden=false;ov.innerHTML=`<div class="card">${html}</div>`;ovClose=onClose||null;
+  const ov=$('overlay');ov.hidden=false;ov.innerHTML=`<div class="card">${html}</div>`;ovClose=onClose||null;ovOpened=performance.now()-mapTapT<300?performance.now():0;
   ov.querySelector('.card').scrollTop=0;
   const f=ov.querySelector('button');if(f)f.focus({preventScroll:true});
   updateUI();return ov;
@@ -1432,6 +1445,28 @@ function mapTerrain(){
   // scattered rocks
   for(let i=0;i<40;i++){const x=g()*360,y=g()*580,r=2+g()*4;h+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="#2c333c"/>`;}
   return h;
+}
+function openSplitEditor(b){
+  const was=S.paused;if(!S.over)S.paused=true;
+  const cur=(b?b.filters:splitTpl).slice();
+  const opts=k=>`<option value="">Any</option>`+Object.keys(ITEMS).map(i=>`<option value="${i}" ${cur[k]===i?'selected':''}>${ITEMS[i].name}</option>`).join('');
+  const what=d=>{if(!b)return '';const nb=cell(b.x+DX[d],b.y+DY[d])?.b;if(!nb)return 'nothing there';
+    if(!acceptsFrom(nb,d))return nb.type==='belt'&&nb.dir===(d+2)%4?'input belt':'can’t take items';
+    return {belt:'belt',splitter:'splitter',tunnel:'tunnel',hub:'hub',depot:'depot',smelter:'smelter',assembler:'assembler: '+(nb.recipe?ITEMS[nb.recipe].name:'')}[nb.type]||nb.type;};
+  const cellH=(d,area)=>`<label class="side" style="grid-area:${area}"><span>${SIDE_NAMES[d]}${b?` <small>${what(d)}</small>`:''}</span><select id="sf${d}">${opts(d)}</select></label>`;
+  const done=()=>{closeOverlay();S.paused=was;updateUI();};
+  overlay(`<h2>${b?'Splitter sides':'New splitters'}</h2>
+    <p class="muted">An item goes out the side set to it. Anything else is shared among the sides left on Any. A full machine is skipped.</p>
+    <div class="sidegrid">${cellH(3,'u')}${cellH(2,'l')}<div class="mid" style="grid-area:m"><img alt="" src="${toolIcon('splitter')}"></div>${cellH(0,'r')}${cellH(1,'d')}</div>
+    ${b?'<label class="chk"><input type="checkbox" id="sfTpl"> Use these sides for new splitters too</label>':''}
+    <div class="btnrow"><button class="go" id="sfOk">Done</button><button class="go ghost" id="sfClear">All Any</button><button class="go ghost" id="sfCancel">Cancel</button></div>`,done);
+  bind('sfClear',()=>{for(let d=0;d<4;d++)$('sf'+d).value='';});
+  bind('sfCancel',done);
+  bind('sfOk',()=>{
+    const nf=[0,1,2,3].map(d=>$('sf'+d).value||null);
+    if(b){beginOp();record(b.x,b.y);b.filters=nf;endOp();if($('sfTpl')&&$('sfTpl').checked)splitTpl=nf.slice();}
+    else splitTpl=nf;
+    renderPicker();done();});
 }
 function showLevels(){
   const camp=loadCamp(),ts=totalStars();
@@ -1532,11 +1567,11 @@ function showHelp(back){
     <li><b>Drills</b> go on ore patches. <b>Smelters</b> turn ore into plate, wire or glass. <b>Assemblers</b> make one recipe each.</li>
     <li>Every machine outputs from its arrow side and takes input from the other three.</li>
     <li><b>Belts</b> carry up to two items per tile. Feeding one belt into another's side merges them.</li>
-    <li><b>Splitters</b> take items from any side and share them out the other sides; amber arrows show where they go, and full machines are skipped. Give a splitter a <b>filter</b> and that item only leaves by its teal arrow. <b>Tunnels</b> carry items up to 4 tiles under anything.</li>
+    <li><b>Splitters</b> take items from any side and share them out the other sides; amber arrows show where they go, and full machines are skipped. Tap a splitter with the Split tool to <b>filter each side</b> to an item. <b>Tunnels</b> carry items up to 4 tiles under anything.</li>
     <li>A red dot means a machine's output is jammed. A yellow dot on a drill means nothing is taking its ore.</li>
     <li>The <b>recipe book</b> lists how much each machine makes per minute and how many drills keep it busy.</li>
   </ul>
-  <p class="muted"><b>Touch:</b> drag to lay belts. Tap a building with its own tool to rotate it, or to switch an assembler's recipe or a splitter's filter. Use Del to remove, Info to inspect, Rotate to turn the next piece, and Undo to take back your last drag or tap.</p>
+  <p class="muted"><b>Touch:</b> drag to lay belts. Tap a building with its own tool to rotate it, to switch an assembler's recipe, or to set a splitter's side filters. Use Del to remove, Info to inspect, Rotate to turn the next piece, and Undo to take back your last drag or tap.</p>
   <p class="muted desk"><kbd>1</kbd>–<kbd>7</kbd> tools · <kbd>X</kbd> remove · <kbd>I</kbd> inspect · <kbd>R</kbd> rotate · <kbd>Z</kbd> undo · right-drag removes · <kbd>Space</kbd> pause · <kbd>F</kbd> 2× speed</p>
   <div class="btnrow"><button class="go" id="hBack">Got it</button></div>`,back);
   bind('hBack',back);
@@ -1564,7 +1599,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 newShift();showMenu();
-window.__T={get S(){return S},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,offerPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,setRecipe:r=>recipe=r,setFilter:f=>filterSel=f,setTool};
+window.__T={get S(){return S},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,offerPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,setRecipe:r=>recipe=r,setFilter:f=>splitTpl=f,setTool};
 requestAnimationFrame(frame);
 })();
 </script>
