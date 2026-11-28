@@ -321,14 +321,16 @@ const TOOLS=[
   {id:'assembler',name:'Assembler',key:'4',cost:40},
   {id:'splitter',name:'Splitter',key:'5',cost:6},
   {id:'tunnel',name:'Tunnel',key:'6',cost:8},
-  {id:'depot',name:'Depot',key:'7',cost:60},
+  {id:'storage',name:'Storage',key:'7',cost:15},
+  {id:'depot',name:'Depot',key:'8',cost:60},
   {id:'delete',name:'Remove',key:'X',cost:0},
   {id:'inspect',name:'Inspect',key:'I',cost:0},
   {id:'pan',name:'Move',key:'M',cost:0},
 ];
-const SHORT={belt:'Belt',miner:'Drill',smelter:'Smelt',assembler:'Assem.',splitter:'Split',tunnel:'Tunnel',sorter:'Sort',depot:'Depot',delete:'Del',inspect:'Info',pan:'Move'};
+const SHORT={belt:'Belt',miner:'Drill',smelter:'Smelt',assembler:'Assem.',splitter:'Split',tunnel:'Tunnel',storage:'Store',sorter:'Sort',depot:'Depot',delete:'Del',inspect:'Info',pan:'Move'};
 const COST=Object.fromEntries(TOOLS.map(t=>[t.id,t.cost]));
-const ALL_TOOLS=['belt','miner','smelter','assembler','splitter','tunnel','delete','inspect'];
+const ALL_TOOLS=['belt','miner','smelter','assembler','splitter','tunnel','storage','delete','inspect'];
+const STORE_CAP=60;
 let CARRY=0,STEP_TOL=0;
 const TUNNEL_RANGE=4, BGAP=.5; // belts hold items half a tile apart (2 per tile)
 const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[6,['lens']],[8,['motor']],[11,['optic']],[15,['robot']]];
@@ -345,6 +347,7 @@ const NEW_PIECE={
   splitter:'Splitters take items from any side and deal them out the other sides in turn. Amber arrows show where items will come out; full machines are skipped.',
   filter:'Each side of a splitter can have its own filter. Items go out the side set to them; anything else is shared among the sides left on Any. Tap a splitter with the Split tool to set its sides.',
   tunnel:'Place two tunnels facing the same way, up to 4 tiles apart. Items go in the first and come out the second, under rocks, belts or anything else.',
+  storage:'Storage bins hold up to 60 items. They take items on any side but their arrow and send them out the arrow when there is room, so extras wait instead of jamming the line.',
 };
 
 // ---------- long haul ----------
@@ -355,6 +358,7 @@ const RESEARCH=[
   {id:'quartz',name:'Quartz smelting',desc:'Smelters accept quartz and make glass.',cost:250,req:[]},
   {id:'assembler',name:'Assemblers',desc:'Unlocks assemblers and the gear recipe.',cost:400,req:[]},
   {id:'tunnel',name:'Tunnels',desc:'Carry items up to 4 tiles under anything.',cost:500,req:[]},
+  {id:'storage',name:'Storage bins',desc:'Hold 60 items of overflow and release them when the line has room.',cost:300,req:[]},
   {id:'depot',name:'Depots',desc:'A 1-tile drop-off that sells like the hub. Place them anywhere.',cost:700,req:[]},
   {id:'circuit',name:'Circuits',desc:'Plate + 2 wire. Most advanced parts need them.',cost:900,req:['assembler']},
   {id:'lens',name:'Lenses',desc:'2 glass + wire.',cost:1600,req:['quartz','circuit']},
@@ -374,7 +378,7 @@ const MILESTONES=[
   {item:'robot',n:10,bonus:10000,msg:'The first robots are walking off the line. Now scale it.'},
   {item:'robot',n:100,bonus:50000,msg:'100 robots. Kessa Station is the best-run outpost in the company.'},
 ];
-function lhTools(){return ['belt','miner','smelter'].concat(['assembler','splitter','tunnel','depot'].filter(t=>S.res.has(t)),['delete','inspect','pan']);}
+function lhTools(){return ['belt','miner','smelter'].concat(['assembler','splitter','tunnel','storage','depot'].filter(t=>S.res.has(t)),['delete','inspect','pan']);}
 function lhRecipes(){return ALL_RECIPES.filter(k=>k==='gear'?S.res.has('assembler'):S.res.has(k));}
 function lhCanMake(i){return i==='plate'||i==='wire'||(i==='glass'&&S.res.has('quartz'))||S.recipes.includes(i);}
 const plotOf=(x,y)=>[Math.floor(x/LH.P),Math.floor(y/LH.P)];
@@ -407,7 +411,7 @@ const LEVELS=[
    patches:[['quartz',2,13,5],['copper',9,13,4],['iron',1,2,5],['quartz',9,2,4]],rocks:10,ridges:[],
    quota:{lens:10,glass:10},budget:360,tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens'],par:{time:28,cost:135},limit:360},
   {name:'Sorting Line',w:11,h:16,hub:[4,11],
-   brief:'All the ore is north of a thick ridge with a single-tile pass. Mix what you need onto one belt and sort it out on the other side.',
+   brief:'All the ore is north of a thick ridge with a single-tile pass. Mix what you need onto one belt and sort it out on the other side. You will use more iron than copper, so put a storage bin where spare wire can wait instead of blocking the plates.',
    patches:[['iron',2,1,6],['copper',8,1,6]],rocks:0,ridges:[[0,3,4,3],[6,3,10,3],[0,4,4,4],[6,4,10,4],[0,5,4,5],[6,5,10,5],[0,6,4,6],[6,6,10,6],[0,7,4,7],[6,7,10,7]],
    quota:{motor:8},budget:480,tools:ALL_TOOLS,recipes:['gear','circuit','motor'],par:{time:45,cost:290},limit:420,newp:'filter'},
   {name:'Clear Sight',w:11,h:16,hub:[4,7],
@@ -631,6 +635,7 @@ function makeBuilding(type,x,y,dir){
   if(type==='splitter'||type==='sorter'||type==='tunnel'){b.item=null;b.rr=0;}
   if(type==='splitter')b.filters=splitTpl.slice();
   if(type==='tunnel'){b.role='in';b.partner=null;b.dist=1;}
+  if(type==='storage')b.store=[];
   if(type==='miner'){b.timer=0;b.outQ=[];b.ore=ORE[S.grid[y][x].t];}
   if(type==='smelter'){b.inQ=[];b.cur=null;b.timer=0;b.outQ=[];}
   if(type==='assembler'){b.recipe=recipe;b.inv={};b.working=false;b.timer=0;b.outQ=[];}
@@ -717,6 +722,7 @@ function accept(b,t,md){
     case 'smelter': if(md===(b.dir+2)%4||!SMELT[t]||b.inQ.length>=4)return false; if(t==='quartz'&&S.mode==='lh'&&!S.res.has('quartz'))return false; b.inQ.push(t); return true;
     case 'assembler': {if(md===(b.dir+2)%4)return false;const need=RECIPES[b.recipe].in[t];if(!need||(b.inv[t]||0)>=need*2)return false;b.inv[t]=(b.inv[t]||0)+1;return true;}
     case 'hub': case 'depot': deliver(t); return true;
+    case 'storage': if(md===(b.dir+2)%4||b.store.length>=STORE_CAP)return false; b.store.push(t); return true;
   }
   return false;
 }
@@ -762,6 +768,13 @@ function step(dt){
           if(b.role==='in'){b.item.p+=bsp*2*dt;
             if(b.item.p>=1){b.item.p=1;const o=b.partner;if(o&&!o.item){o.item={t:b.item.t,p:.5,ed:b.dir};b.item=null;}}}
           else{b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;if(push(b,b.item.t,b.dir))b.item=null;}}
+        }
+        break;
+      case 'storage':
+        if(b.store.length){ // send the oldest item that the next tile will take, so one stuck type can't block the rest
+          const tried=new Set();
+          for(let i=0;i<b.store.length&&tried.size<6;i++){const t=b.store[i];if(tried.has(t))continue;tried.add(t);
+            if(push(b,t,b.dir)){b.store.splice(i,1);break;}}
         }
         break;
       case 'miner':
@@ -946,6 +959,14 @@ function drawTunnel(c,b,preview){
 }
 function drawBuilding(c,b,time,preview){
   const px=b.x*T,py=b.y*T;
+  if(b.type==='storage'){
+    rr(c,px+3,py+3,T-6,T-6,4);c.fillStyle='#2b2620';c.fill();c.strokeStyle='#9a8466';c.lineWidth=2;c.stroke();
+    c.strokeStyle='rgba(154,132,102,.45)';c.lineWidth=1.5;c.beginPath();c.moveTo(px+7,py+7);c.lineTo(px+T-7,py+T-7);c.moveTo(px+T-7,py+7);c.lineTo(px+7,py+T-7);c.stroke();
+    nub(c,b,'#9a8466');
+    const n=b.store?b.store.length:0;
+    if(!preview){c.fillStyle='rgba(0,0,0,.55)';c.fillRect(px+7,py+T-11,T-14,4);c.fillStyle=n>=STORE_CAP?'#ef5b5b':'#c9a34a';c.fillRect(px+7,py+T-11,(T-14)*n/STORE_CAP,4);
+      if(n){drawItem(c,b.store[0],px+T/2,py+T/2-3,7);c.fillStyle='#e8dcc6';c.font='600 9px Inter,sans-serif';c.textAlign='right';c.textBaseline='top';c.fillText(n,px+T-6,py+5);}}
+    c.lineWidth=1;return;}
   if(b.type==='depot'){rr(c,px+3,py+3,T-6,T-6,5);c.fillStyle='#2a2415';c.fill();c.strokeStyle='#f2b33d';c.lineWidth=2;c.stroke();c.lineWidth=1;
     c.fillStyle='#f2b33d';c.font='700 18px "Chakra Petch",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('$',px+T/2,py+T/2+1);return;}
   if(b.type==='pan'){c.strokeStyle='#8fc1ff';c.lineWidth=3;c.lineCap='round';const m=T/2;c.beginPath();
@@ -1211,6 +1232,8 @@ function describe(b){
     case 'assembler':{const r=RECIPES[b.recipe];
       return `Assembler making ${n(b.recipe)} · ${f1(60/r.time*am)}/min max`+pct+'\n'+Object.entries(r.in).map(([k,v])=>`${n(k)}: ${b.inv[k]||0}/${v}`).join(', ')+
         (b.outQ.length>=2?'\nOutput blocked: clear its front side.':b.working?'':'\nWaiting for inputs');}
+    case 'storage':{const cnt={};for(const t of b.store)cnt[t]=(cnt[t]||0)+1;
+      return `Storage ${b.store.length}/${STORE_CAP}`+(b.store.length?'\n'+Object.entries(cnt).map(([k,v])=>`${n(k)} ${v}`).join(', '):'\nEmpty')+'\nTakes items on any side but its arrow and sends them out the arrow when there is room.'+(b.store.length>=STORE_CAP?'\nFull: nothing more can go in.':'');}
     case 'depot':return 'Depot\nSells anything you feed it, same as the hub.';
     case 'hub':return S.mode==='lh'?'Hub\nEverything delivered sells at full value and counts toward milestones and contracts.':S.mode==='camp'?'Hub\nItems on the goal list count toward it and pay their value. Anything else sells for 20%.':'Hub\nItems that match an open order count toward it. Anything else sells for 20% of its value.';
   }
@@ -1588,12 +1611,12 @@ function showHelp(back){
     <li><b>Drills</b> go on ore patches. <b>Smelters</b> turn ore into plate, wire or glass. <b>Assemblers</b> make one recipe each.</li>
     <li>Every machine outputs from its arrow side and takes input from the other three.</li>
     <li><b>Belts</b> carry up to two items per tile. Feeding one belt into another's side merges them.</li>
-    <li><b>Splitters</b> take items from any side and share them out the other sides; amber arrows show where they go, and full machines are skipped. Tap a splitter with the Split tool to <b>filter each side</b> to an item. <b>Tunnels</b> carry items up to 4 tiles under anything.</li>
+    <li><b>Splitters</b> take items from any side and share them out the other sides; amber arrows show where they go, and full machines are skipped. Tap a splitter with the Split tool to <b>filter each side</b> to an item. <b>Storage bins</b> hold 60 items of overflow and release them when there's room. <b>Tunnels</b> carry items up to 4 tiles under anything.</li>
     <li>A red dot means a machine's output is jammed. A yellow dot on a drill means nothing is taking its ore.</li>
     <li>The <b>recipe book</b> lists how much each machine makes per minute and how many drills keep it busy.</li>
   </ul>
   <p class="muted"><b>Touch:</b> drag to lay belts. Tap a building with its own tool to rotate it, to switch an assembler's recipe, or to set a splitter's side filters. Use Del to remove, Info to inspect, Rotate to turn the next piece, and Undo to take back your last drag or tap.</p>
-  <p class="muted desk"><kbd>1</kbd>–<kbd>7</kbd> tools · <kbd>X</kbd> remove · <kbd>I</kbd> inspect · <kbd>R</kbd> rotate · <kbd>Z</kbd> undo · right-drag removes · <kbd>Space</kbd> pause · <kbd>F</kbd> 2× speed</p>
+  <p class="muted desk"><kbd>1</kbd>–<kbd>8</kbd> tools · <kbd>X</kbd> remove · <kbd>I</kbd> inspect · <kbd>R</kbd> rotate · <kbd>Z</kbd> undo · right-drag removes · <kbd>Space</kbd> pause · <kbd>F</kbd> 2× speed</p>
   <div class="btnrow"><button class="go" id="hBack">Got it</button></div>`,back);
   bind('hBack',back);
 }
