@@ -285,7 +285,8 @@ const TOOLS=[
 const SHORT={belt:'Belt',miner:'Drill',smelter:'Smelt',assembler:'Assem.',splitter:'Split',tunnel:'Tunnel',sorter:'Sort',depot:'Depot',delete:'Del',inspect:'Info',pan:'Move'};
 const COST=Object.fromEntries(TOOLS.map(t=>[t.id,t.cost]));
 const ALL_TOOLS=['belt','miner','smelter','assembler','splitter','tunnel','sorter','delete','inspect'];
-const TUNNEL_RANGE=4;
+let CARRY=0,STEP_TOL=0;
+const TUNNEL_RANGE=4, BGAP=.5; // belts hold items half a tile apart (2 per tile)
 const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[6,['lens']],[8,['motor']],[11,['optic']],[15,['robot']]];
 const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4],gear:[8,5.5],circuit:[8,6.5],lens:[6,7],motor:[5,11],optic:[5,12],robot:[3,22]};
 const MINER_TIME=1.6, MAX_ORDERS=3;
@@ -297,7 +298,7 @@ const UPG=[
 const NEW_PIECE={
   miner:'Drills sit on ore and push it out of their arrow side.',
   assembler:'Assemblers combine parts. Pick the recipe below the map.',
-  splitter:'Splitters take items from behind and deal them out front, right and left in turn.',
+  splitter:'Splitters take items from any side and deal them out the other sides in turn. Amber arrows show where items will come out; full machines are skipped.',
   tunnel:'Place two tunnels facing the same way, up to 4 tiles apart. Items go in the first and come out the second, under rocks, belts or anything else.',
   sorter:'Sorters send one chosen item straight ahead and push everything else out the sides. Pick the item below the map.',
 };
@@ -421,7 +422,7 @@ const TOOLICON={};
 function toolIcon(id){
   if(TOOLICON[id])return TOOLICON[id];
   const oc=document.createElement('canvas');oc.width=oc.height=64;const c=oc.getContext('2d');c.translate(32,32);
-  const fake={x:0,y:0,dir:0,type:id,outQ:[],inQ:[],inv:{},recipe:'gear',filter:'plate',ore:'ironOre',timer:0,item:null,role:'in',partner:1};
+  const fake={icon:true,x:0,y:0,dir:0,type:id,outQ:[],inQ:[],inv:{},recipe:'gear',filter:'plate',ore:'ironOre',timer:0,item:null,role:'in',partner:1};
   c.scale(64/T*.9,64/T*.9);c.translate(-T/2,-T/2);
   if(id==='delete'){c.strokeStyle='#ef5b5b';c.lineWidth=5;c.lineCap='round';c.beginPath();c.moveTo(10,10);c.lineTo(30,30);c.moveTo(30,10);c.lineTo(10,30);c.stroke();}
   else if(id==='pan')drawBuilding(c,{type:'pan',x:0,y:0},0,true);
@@ -580,7 +581,8 @@ const buildCost=()=>S.bs.reduce((a,b)=>a+COST[b.type],0);
 
 function makeBuilding(type,x,y,dir){
   const b={type,x,y,dir,util:0};
-  if(type==='belt'||type==='splitter'||type==='sorter'||type==='tunnel'){b.item=null;b.rr=0;}
+  if(type==='belt')b.items=[];
+  if(type==='splitter'||type==='sorter'||type==='tunnel'){b.item=null;b.rr=0;}
   if(type==='sorter')b.filter=filterSel;
   if(type==='tunnel'){b.role='in';b.partner=null;b.dist=1;}
   if(type==='miner'){b.timer=0;b.outQ=[];b.ore=ORE[S.grid[y][x].t];}
@@ -663,8 +665,9 @@ function relink(){
 function accept(b,t,md){
   if(!b)return false;
   switch(b.type){
-    case 'belt': if(b.item||md===(b.dir+2)%4)return false; b.item={t,p:0,ed:md}; return true;
-    case 'splitter': case 'sorter': if(b.item||md!==b.dir)return false; b.item={t,p:0,ed:md}; return true;
+    case 'belt': {if(md===(b.dir+2)%4)return false;const l=b.items[b.items.length-1];if(l&&l.p<BGAP-STEP_TOL-1e-9)return false;b.items.push({t,p:l?Math.min(CARRY,Math.max(0,l.p-BGAP)):CARRY,ed:md});return true;}
+    case 'splitter': if(b.item)return false; b.item={t,p:0,ed:md}; return true;
+    case 'sorter': if(b.item||md!==b.dir)return false; b.item={t,p:0,ed:md}; return true;
     case 'tunnel': if(b.role!=='in'||b.item||md!==b.dir)return false; b.item={t,p:0,ed:md}; return true;
     case 'smelter': if(md===(b.dir+2)%4||!SMELT[t]||b.inQ.length>=4)return false; if(t==='quartz'&&S.mode==='lh'&&!S.res.has('quartz'))return false; b.inQ.push(t); return true;
     case 'assembler': {if(md===(b.dir+2)%4)return false;const need=RECIPES[b.recipe].in[t];if(!need||(b.inv[t]||0)>=need*2)return false;b.inv[t]=(b.inv[t]||0)+1;return true;}
@@ -672,20 +675,35 @@ function accept(b,t,md){
   }
   return false;
 }
+// would this building take an item arriving while moving in direction md? (layout only, ignores what it holds)
+function acceptsFrom(nb,md){
+  if(!nb)return false;
+  switch(nb.type){
+    case 'belt':return md!==(nb.dir+2)%4;
+    case 'splitter':case 'hub':case 'depot':return true;
+    case 'sorter':return md===nb.dir;
+    case 'tunnel':return nb.role==='in'&&md===nb.dir;
+    case 'miner':return false;
+  }
+  return md!==(nb.dir+2)%4;
+}
 function push(b,t,d){const c=cell(b.x+DX[d],b.y+DY[d]);return c?accept(c.b,t,d):false;}
 function step(dt){
   S.time+=dt;
-  const bsp=beltSpeed(),mm=minerMult(),am=machMult(),uk=Math.min(1,dt/8);
+  const bsp=beltSpeed(),mm=minerMult(),am=machMult(),uk=Math.min(1,dt/8);STEP_TOL=bsp*dt;
   let up=0;
   for(const b of S.bs){
     let busy=0;up+=UPKEEP[b.type]||0;
     switch(b.type){
-      case 'belt':
-        if(b.item){b.item.p+=bsp*dt;if(b.item.p>=1){b.item.p=1;if(push(b,b.item.t,b.dir))b.item=null;}}
-        break;
+      case 'belt':{
+        const its=b.items;
+        for(let i=0;i<its.length;i++){const lim=i===0?9:its[i-1].p-BGAP;its[i].p=Math.max(its[i].p,Math.min(its[i].p+bsp*dt,lim));}
+        if(its.length&&its[0].p>=1){CARRY=Math.min(BGAP,its[0].p-1);const ok=push(b,its[0].t,b.dir);CARRY=0;
+          if(ok)its.shift();else its[0].p=1;}
+        break;}
       case 'splitter':
-        if(b.item){b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;
-          for(let k=0;k<3;k++){const off=[0,1,3][(b.rr+k)%3];if(push(b,b.item.t,(b.dir+off)%4)){b.rr=(b.rr+k+1)%3;b.item=null;break;}}}}
+        if(b.item){b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;const back=(b.item.ed+2)%4;
+          for(let k=0;k<4;k++){const d=(b.rr+k)%4;if(d===back)continue;if(push(b,b.item.t,d)){b.rr=(d+1)%4;b.item=null;break;}}}}
         break;
       case 'sorter':
         if(b.item){b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;
@@ -694,9 +712,9 @@ function step(dt){
         break;
       case 'tunnel':
         if(b.item){
-          if(b.role==='in'){b.item.p+=bsp*dt/Math.max(1,b.dist);
+          if(b.role==='in'){b.item.p+=bsp*2*dt;
             if(b.item.p>=1){b.item.p=1;const o=b.partner;if(o&&!o.item){o.item={t:b.item.t,p:.5,ed:b.dir};b.item=null;}}}
-          else{b.item.p+=bsp*dt;if(b.item.p>=1){b.item.p=1;if(push(b,b.item.t,b.dir))b.item=null;}}
+          else{b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;if(push(b,b.item.t,b.dir))b.item=null;}}
         }
         break;
       case 'miner':
@@ -825,6 +843,22 @@ function nub(c,b,col){
   c.fillStyle=col;c.beginPath();c.moveTo(T/2-1,0);c.lineTo(T/2-8,-6);c.lineTo(T/2-8,6);c.closePath();c.fill();c.restore();
 }
 const BELT_STYLE={belt:['#262d36','#3d4754','rgba(255,255,255,.13)'],splitter:['#3a3424','#8a7230','rgba(242,179,61,.5)'],sorter:['#1f3533','#3f8f84','rgba(95,200,180,.45)']};
+function drawSplitter(c,b){
+  const px=b.x*T,py=b.y*T,cx=px+T/2,cy=py+T/2;
+  rr(c,px+3,py+3,T-6,T-6,7);c.fillStyle='#3a3424';c.fill();c.strokeStyle='#8a7230';c.lineWidth=2;c.stroke();
+  for(let d=0;d<4;d++){
+    let out=!!b.icon,inn=false;
+    if(!b.icon&&S){const nb=cell(b.x+DX[d],b.y+DY[d])?.b;out=acceptsFrom(nb,d);
+      inn=!!nb&&!out&&nb.dir===(d+2)%4;}
+    c.save();c.translate(cx,cy);c.rotate(d*Math.PI/2);
+    if(out){c.strokeStyle='#f2b33d';c.lineWidth=3;c.beginPath();c.moveTo(6,0);c.lineTo(T/2-9,0);c.stroke();
+      c.fillStyle='#f2b33d';c.beginPath();c.moveTo(T/2-2,0);c.lineTo(T/2-10,-6);c.lineTo(T/2-10,6);c.closePath();c.fill();}
+    else if(inn){c.strokeStyle='rgba(242,179,61,.35)';c.lineWidth=3;c.beginPath();c.moveTo(T/2-3,0);c.lineTo(8,0);c.stroke();}
+    else{c.fillStyle='rgba(138,114,48,.5)';c.fillRect(T/2-7,-1.5,4,3);}
+    c.restore();
+  }
+  c.fillStyle='#f2b33d';c.beginPath();c.arc(cx,cy,5,0,7);c.fill();c.lineWidth=1;
+}
 function drawBelt(c,b,time,kind){
   const [base,rail,chev]=BELT_STYLE[kind];
   c.save();c.translate(b.x*T+T/2,b.y*T+T/2);c.rotate(b.dir*Math.PI/2);
@@ -864,7 +898,8 @@ function drawBuilding(c,b,time,preview){
   if(b.type==='pan'){c.strokeStyle='#8fc1ff';c.lineWidth=3;c.lineCap='round';const m=T/2;c.beginPath();
     c.moveTo(m,7);c.lineTo(m,T-7);c.moveTo(7,m);c.lineTo(T-7,m);c.stroke();c.fillStyle='#8fc1ff';
     for(let k=0;k<4;k++){c.save();c.translate(m,m);c.rotate(k*Math.PI/2);c.beginPath();c.moveTo(m-4,0);c.lineTo(m-10,-5);c.lineTo(m-10,5);c.fill();c.restore();}return;}
-  if(b.type==='belt'||b.type==='splitter'||b.type==='sorter'){drawBelt(c,b,time,b.type);return;}
+  if(b.type==='splitter'){drawSplitter(c,b);return;}
+  if(b.type==='belt'||b.type==='sorter'){drawBelt(c,b,time,b.type);return;}
   if(b.type==='tunnel'){drawTunnel(c,b,preview);return;}
   const colors={miner:['#33414f','#6f8296'],smelter:['#4a2f22','#d07a3a'],assembler:['#22364a','#5aa0d8']}[b.type];
   rr(c,px+3,py+3,T-6,T-6,6);c.fillStyle=colors[0];c.fill();c.strokeStyle=colors[1];c.lineWidth=2;c.stroke();c.lineWidth=1;
@@ -894,12 +929,13 @@ function drawBuilding(c,b,time,preview){
     if(b.type==='miner'&&blocked){c.fillStyle='#f2b33d';c.beginPath();c.arc(px+T-8,py+8,3,0,7);c.fill();}
   }
 }
-function itemPos(b){
-  const it=b.item,cx=b.x*T+T/2,cy=b.y*T+T/2;
+function itemPos(b,it){
+  const cx=b.x*T+T/2,cy=b.y*T+T/2;
   if(b.type==='tunnel'){
-    if(b.role==='in'){const f=it.p*b.dist;if(f>=.5)return null;const ex=cx-DX[it.ed]*T/2,ey=cy-DY[it.ed]*T/2;return[ex+DX[b.dir]*T*f,ey+DY[b.dir]*T*f];}
-    if(it.p<.5)return null;
+    if(b.role==='in'&&it.p>=.5)return null;
+    if(b.role!=='in'&&it.p<.5)return null;
   }
+  if(b.type==='splitter'&&it.p>=.5)return[cx,cy];
   if(it.p<.5){const ex=cx-DX[it.ed]*T/2,ey=cy-DY[it.ed]*T/2,k=it.p*2;return[ex+(cx-ex)*k,ey+(cy-ey)*k];}
   const k=(it.p-.5)*2;return[cx+DX[b.dir]*T/2*k,cy+DY[b.dir]*T/2*k];
 }
@@ -918,7 +954,10 @@ function render(){
    c.font='500 10px Inter,sans-serif';c.fillStyle='#d8c48f';c.fillText('deliver here',px+s/2,py+s/2+10);}
   for(const b of S.bs)if(LIGHT(b.type))drawBuilding(c,b,time);
   for(const b of S.bs)if(!LIGHT(b.type))drawBuilding(c,b,time);
-  for(const b of S.bs)if(b.item){const p=itemPos(b);if(p)drawItem(c,b.item.t,p[0],p[1],7);}
+  for(const b of S.bs){
+    if(b.items){for(const it of b.items){const p=itemPos(b,it.p>1?{...it,p:1}:it);drawItem(c,it.t,p[0],p[1],7);}}
+    else if(b.item){const p=itemPos(b,b.item);if(p)drawItem(c,b.item.t,p[0],p[1],7);}
+  }
   if(S.mode==='lh'){
     const P=LH.P,cost=plotCost();
     for(let b=0;b<H/P;b++)for(let a=0;a<W/P;a++){
@@ -997,7 +1036,7 @@ function renderPicker(){
 const f1=x=>Number(x.toFixed(1));
 function renderBook(){
   const ic=t=>`<img alt="${ITEMS[t].name}" title="${ITEMS[t].name}" src="${ICON[t]}">`;
-  const mm=minerMult(),am=machMult(),drill=60/MINER_TIME*mm,belt=60*beltSpeed();
+  const mm=minerMult(),am=machMult(),drill=60/MINER_TIME*mm,belt=60*beltSpeed()/BGAP;
   let h=`<p class="rule">Rates per minute at full speed. <b>A drill makes ${f1(drill)} ore/min</b> and <b>a belt lane carries ${f1(belt)}/min</b>. Inspect any machine to see how busy it really is; under 100% means it's waiting on inputs or blocked.</p>`;
   h+=`<div class="rline"><span class="m">Drill</span>on ore patch <span class="arr">→</span>${ic('ironOre')}${ic('copperOre')}${ic('quartz')}<span class="rate">${f1(drill)} ore/min each</span></div>`;
   for(const k in SMELT){const s=SMELT[k],rate=60/s.time*am;
@@ -1098,8 +1137,8 @@ function describe(b){
   const n=t=>ITEMS[t].name,pct=`\nBusy ${Math.round(b.util*100)}% of the time`;
   const am=machMult();
   switch(b.type){
-    case 'belt':return `Belt · up to ${f1(60*beltSpeed())} items/min`+(b.item?'\nCarrying '+n(b.item.t):'');
-    case 'splitter':return 'Splitter\nTakes items from behind, deals them out front, right and left in turn.';
+    case 'belt':return `Belt · up to ${f1(60*beltSpeed()/BGAP)} items/min (2 per tile)`+(b.items.length?'\nCarrying '+b.items.map(i=>n(i.t)).join(', '):'');
+    case 'splitter':return 'Splitter\nTakes items from any side and deals them out every other side in turn. Amber arrows mark the sides that can take items. A full machine is skipped, so extras carry on down the line.';
     case 'sorter':return `Sorter set to ${n(b.filter)}\n${n(b.filter)} goes straight ahead. Everything else goes out the sides.`;
     case 'tunnel':return b.role==='out'?'Tunnel exit\nItems come up here and continue forward.':b.partner?`Tunnel entrance\nLinked to an exit ${b.dist} tiles ahead.`:'Tunnel entrance with no exit\nPlace another tunnel facing the same way, up to 4 tiles ahead.';
     case 'miner':return `Drill on ${n(b.ore)} · ${f1(60/MINER_TIME*minerMult())} ore/min max`+pct+(b.outQ.length?'\nOutput blocked: nothing is taking ore from its front.':'');
@@ -1457,8 +1496,8 @@ function showHelp(back){
   <ul>
     <li><b>Drills</b> go on ore patches. <b>Smelters</b> turn ore into plate, wire or glass. <b>Assemblers</b> make one recipe each.</li>
     <li>Every machine outputs from its arrow side and takes input from the other three.</li>
-    <li><b>Belts</b> carry one item per tile. Feeding one belt into another's side merges them.</li>
-    <li><b>Splitters</b> share items out to three sides. <b>Sorters</b> send one item type ahead and the rest sideways. <b>Tunnels</b> carry items up to 4 tiles under anything.</li>
+    <li><b>Belts</b> carry up to two items per tile. Feeding one belt into another's side merges them.</li>
+    <li><b>Splitters</b> take items from any side and share them out the other sides; amber arrows show where they go, and full machines are skipped. <b>Sorters</b> send one item type ahead and the rest sideways. <b>Tunnels</b> carry items up to 4 tiles under anything.</li>
     <li>A red dot means a machine's output is jammed. A yellow dot on a drill means nothing is taking its ore.</li>
     <li>The <b>recipe book</b> lists how much each machine makes per minute and how many drills keep it busy.</li>
   </ul>
