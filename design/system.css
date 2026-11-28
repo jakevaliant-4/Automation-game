@@ -310,7 +310,83 @@ button.goal:active{transform:scale(.96)}
 .btn--buy .glyph{width:16px;height:16px}
 .btn--buy:disabled{color:var(--text-2)}
 .par-suffix{opacity:.6}
-@media (max-width:480px){.ctx .chip > span{display:none}}
+/* HUD: compact buttons, stacked par chip, net income under cash */
+.hud .icon-btn{width:40px;height:40px}
+.hud .hud__btns{gap:0}
+#pCashBtn{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;height:40px;padding:0 12px;line-height:1.1}
+#pCashBtn .glyph{display:none}
+#pCashBtn .v{font-family:var(--font-display);font-size:15px;font-weight:700}
+#pCashBtn .sub{font-size:10.5px;font-weight:700;color:var(--good)}
+#pCashBtn .sub.neg{color:var(--bad)}
+.goal--stack{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:0 10px;font-size:11px;line-height:1.15}
+.goal--stack > span{display:flex;align-items:center;gap:3px;color:var(--text-2)}
+.goal--stack > span.hit{color:var(--good)}
+.goal--stack small{opacity:.6;font-size:10px}
+.goal--stack .glyph{width:11px;height:11px}
+.plan-note{display:flex;align-items:center;gap:6px;font-size:var(--fs-label);color:var(--text-2)}
+.plan-note b{margin-left:auto;color:var(--accent);font-weight:700}
+@media (max-width:480px){.goal--stack small{display:none}}
+.goal--res{border-color:rgba(124,196,255,.45)}
+.goal--res .bar > i{background:var(--info)}
+/* selection card: recipe inputs under the name */
+.ins-mini{display:inline-flex;align-items:center;gap:1px;margin-left:6px;font-size:10px;color:var(--text-2);font-weight:600;vertical-align:-2px}
+.ins-mini img{width:13px;height:13px}
+/* goal list with expandable recipe trees */
+.goal-list{display:flex;flex-direction:column;gap:var(--s2)}
+.goal-item{border-radius:var(--r-md);background:var(--surface-3);overflow:hidden}
+.goal-item__head{background:transparent}
+.goal-item__chev{transition:transform var(--t-tray) var(--ease-std)}
+.goal-item.is-open .goal-item__chev{transform:rotate(180deg)}
+.goal-item__tree{display:none;padding:0 var(--s3) var(--s3);flex-direction:column;gap:var(--s2)}
+.goal-item.is-open .goal-item__tree{display:flex;animation:trayIn var(--t-tray) var(--ease-out)}
+/* production tree */
+.plan{display:flex;flex-direction:column;gap:2px}
+.plan-row{position:relative;display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 8px 4px calc(8px + var(--d)*20px);border-radius:var(--r-sm);background:var(--surface-2)}
+.plan-row::before{content:"";position:absolute;left:calc(var(--d)*20px - 6px);top:-2px;width:10px;height:22px;border-left:1.5px solid var(--line-2);border-bottom:1.5px solid var(--line-2);border-bottom-left-radius:6px}
+.plan-row[style*="--d:0"]::before{display:none}
+.plan-row > img{width:24px;height:24px;flex:none}
+.plan-row__l{flex:1;min-width:0;font-size:var(--fs-label);font-weight:600;display:flex;flex-direction:column;line-height:1.2}
+.plan-row__l small{font-size:11px;color:var(--text-2);font-weight:600}
+.plan-row__m{display:flex;align-items:center;gap:4px;font-size:var(--fs-label);color:var(--accent)}
+.plan-row__m img{width:26px;height:26px}
+.chip-row{display:flex;gap:6px;flex-wrap:wrap}
+.chip-row .chip{padding:0 8px;min-width:44px;justify-content:center}
+.stepper{display:flex;align-items:center;gap:var(--s2);background:var(--surface-3);border-radius:var(--r-full);padding:2px}
+.stepper__v{flex:1;text-align:center;font-size:var(--fs-label);color:var(--text-2)}
+.stepper__v b{font-family:var(--font-display);font-size:var(--fs-num);color:var(--text-1);margin-right:2px}
+/* research tree */
+.rtree{position:relative;margin:4px 0}
+.rtree svg{position:absolute;inset:0;width:100%;height:100%}
+.rline-l{fill:none;stroke:var(--line-2);stroke-width:2;stroke-dasharray:4 5}
+.rline-l.is-lit{stroke:var(--accent);stroke-dasharray:none;opacity:.7}
+.rnode{position:absolute;transform:translateX(-50%);width:96px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;text-align:center;
+  font-size:11.5px;font-weight:600;line-height:1.15;color:var(--text-1);transition:transform var(--t-press) var(--ease-std)}
+.rnode:active{transform:translateX(-50%) scale(.94)}
+.rnode__art{position:relative;width:64px;height:64px;border-radius:18px;display:grid;place-items:center;background:var(--surface-3);border:2px solid var(--line-2);transition:border-color var(--t-fast),box-shadow var(--t-fast)}
+.rnode__art img{width:38px;height:38px}
+.rnode--open .rnode__art{border-color:var(--info)}
+.rnode--active .rnode__art{border-color:transparent;background:conic-gradient(var(--info) var(--p),var(--surface-4) 0) border-box;}
+.rnode--active .rnode__art::after{content:"";position:absolute;inset:3px;border-radius:14px;background:var(--surface-3);z-index:0}
+.rnode--active .rnode__art img{position:relative;z-index:1}
+.rnode--done .rnode__art{border-color:var(--accent);background:var(--hub)}
+.rnode--locked{color:var(--text-2)} .rnode--locked .rnode__art img{filter:grayscale(1) brightness(.6)}
+.rnode.is-selected .rnode__art{box-shadow:0 0 0 3px var(--bg-0),0 0 0 5px var(--accent)}
+.rnode__mark{position:absolute;top:-4px;left:calc(50% + 20px);width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink)}
+.rnode__mark .glyph{width:12px;height:12px}
+.rnode__mark--lock{background:var(--surface-4);color:var(--text-2)}
+.rnode__name{max-width:96px}
+.rdetail{display:flex;flex-direction:column;gap:var(--s3);padding:var(--s4);border-radius:var(--r-md);background:var(--surface-3)}
+.rdetail__head{display:flex;align-items:center;gap:var(--s3)}
+.rdetail__head img{width:40px;height:40px}
+.rdetail__head > div{flex:1;min-width:0}
+.rdetail__head b{display:block;font-family:var(--font-display);font-size:var(--fs-h3)}
+.rdetail__head small{color:var(--text-2);font-size:var(--fs-cap)}
+.need-list{display:flex;flex-direction:column;gap:var(--s2)}
+.need-row{display:flex;align-items:center;gap:var(--s2)}
+.need-row img{width:24px;height:24px}
+.need-row__l{flex:1;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-label);font-weight:600}
+.need-row__v{font-size:var(--fs-label);color:var(--text-2);font-weight:700}
+
 @media (max-width:480px){.par-suffix{display:none}}
 .tray__spacer{flex:1}
 .tray .chip{min-height:36px}

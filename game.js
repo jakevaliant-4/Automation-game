@@ -55,7 +55,7 @@ const UPG=[
   {id:'machine',name:'Machine speed',desc:'+25% smelt & assemble speed',base:180},
 ];
 const NEW_PIECE={ // shown behind (i) in briefings
-  miner:'Place on ore. Ore leaves by the <b>arrow</b>.',
+  miner:'Place on ore. Drag from it to aim the <b>arrow</b>.',
   assembler:'Combines parts into one <b>recipe</b>.',
   splitter:'Shares items out its other sides. Full machines are skipped.',
   filter:'Tap a splitter, then set an item per side. Others share the <b>Any</b> sides.',
@@ -66,18 +66,19 @@ const NEW_PIECE={ // shown behind (i) in briefings
 // ---------- long haul ----------
 const LH={W:42,H:42,P:6};
 const UPKEEP={miner:1,smelter:2,assembler:4,splitter:.5,tunnel:.5,sorter:.5,depot:2}; // $ per minute
+// Research tree: pay the cash to start, then ship the listed items; they go to research instead of being sold.
 const RESEARCH=[
-  {id:'splitter',name:'Splitters',desc:'Share and filter belts',cost:200,req:[]},
-  {id:'quartz',name:'Quartz smelting',desc:'Quartz → glass',cost:250,req:[]},
-  {id:'assembler',name:'Assemblers',desc:'Assemblers + gears',cost:400,req:[]},
-  {id:'tunnel',name:'Tunnels',desc:'Pass under anything',cost:500,req:[]},
-  {id:'storage',name:'Storage bins',desc:'Buffer 60 items',cost:300,req:[]},
-  {id:'depot',name:'Depots',desc:'Sell from anywhere',cost:700,req:[]},
-  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire',cost:900,req:['assembler']},
-  {id:'lens',name:'Lenses',desc:'2 glass + wire',cost:1600,req:['quartz','circuit']},
-  {id:'motor',name:'Motors',desc:'Gear + circuit',cost:3000,req:['circuit']},
-  {id:'optic',name:'Optic arrays',desc:'Lens + circuit',cost:6000,req:['lens','motor']},
-  {id:'robot',name:'Robots',desc:'Motor + optic · $110 each',cost:15000,req:['optic']},
+  {id:'splitter',name:'Splitters',desc:'Share and filter belts',cost:150,need:{plate:20},req:[],tier:0,col:0},
+  {id:'quartz',name:'Quartz smelting',desc:'Quartz → glass',cost:150,need:{wire:20},req:[],tier:0,col:1},
+  {id:'assembler',name:'Assemblers',desc:'Assemblers + gears',cost:250,need:{plate:30},req:[],tier:0,col:2},
+  {id:'tunnel',name:'Tunnels',desc:'Pass under anything',cost:300,need:{plate:40},req:['splitter'],tier:1,col:0},
+  {id:'storage',name:'Storage bins',desc:'Buffer 60 items',cost:200,need:{wire:30},req:['tunnel'],tier:2,col:0},
+  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire',cost:500,need:{gear:25},req:['assembler'],tier:1,col:2},
+  {id:'depot',name:'Depots',desc:'Sell from anywhere',cost:400,need:{plate:30,wire:30},req:['storage'],tier:3,col:0},
+  {id:'lens',name:'Lenses',desc:'2 glass + wire',cost:900,need:{glass:30,circuit:10},req:['quartz','circuit'],tier:2,col:1},
+  {id:'motor',name:'Motors',desc:'Gear + circuit',cost:1500,need:{circuit:20,gear:20},req:['circuit'],tier:2,col:2},
+  {id:'optic',name:'Optic arrays',desc:'Lens + circuit',cost:3000,need:{lens:15,motor:10},req:['lens','motor'],tier:3,col:1.5},
+  {id:'robot',name:'Robots',desc:'Motor + optic · $110 each',cost:6000,need:{optic:10,motor:10},req:['optic'],tier:4,col:1.5},
 ];
 const MILESTONES=[
   {item:'plate',n:50,bonus:100,msg:'Lights are on at Kessa Station. Head office wants wire next.'},
@@ -317,7 +318,7 @@ function newLongHaul(data){
   S.grid=genLHMap(S.seed);
   S.owned=new Set(data?data.owned:[]);
   if(!data)for(let a=2;a<=4;a++)for(let b=2;b<=4;b++)S.owned.add(a+','+b);
-  S.bought=data?data.bought:0;S.res=new Set(data?data.res:[]);
+  S.bought=data?data.bought:0;S.res=new Set(data?data.res:[]);S.resActive=data&&data.resActive||null;
   S.upg=data?data.upg:{belt:0,miner:0,machine:0};
   S.shipped=data?data.shipped:{};S.ms=data?data.ms:0;
   S.contracts=data?data.contracts:[];S.nextContract=data?data.nextContract:40;
@@ -338,7 +339,7 @@ function newLongHaul(data){
 function lhSave(){
   if(!S||S.mode!=='lh')return;
   const d={v:1,seed:S.seed,money:S.money,owned:[...S.owned],bought:S.bought,res:[...S.res],upg:S.upg,shipped:S.shipped,ms:S.ms,
-    contracts:S.contracts,nextContract:S.nextContract,time:S.time,saved:Date.now(),cam:{x:cam.x,y:cam.y,z:cam.z},msg:S.msg,
+    contracts:S.contracts,nextContract:S.nextContract,resActive:S.resActive,time:S.time,saved:Date.now(),cam:{x:cam.x,y:cam.y,z:cam.z},msg:S.msg,
     bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&b.filters.some(Boolean)?b.filters:0)])};
   try{localStorage.setItem('throughput-lh',JSON.stringify(d));}catch(e){}
   cloudPush();
@@ -556,8 +557,14 @@ function genContract(){
   const time=Math.round(120+qty*ut*1.2);
   S.contracts.push({item,qty,got:0,left:time,total:time,bonus:Math.round(ITEMS[item].value*qty*1.2+40)});
 }
+function resNeedLeft(a){const x=RESEARCH.find(y=>y.id===a.id);return Object.entries(x.need).reduce((s,[k,n])=>s+Math.max(0,n-(a.got[k]||0)),0);}
+function resProgress(a){const x=RESEARCH.find(y=>y.id===a.id);const tot=Object.values(x.need).reduce((s,n)=>s+n,0);return 1-resNeedLeft(a)/tot;}
 function lhDeliver(t){
-  const v=ITEMS[t].value;S.money+=v;S.earnAcc+=v;S.shipped[t]=(S.shipped[t]||0)+1;
+  S.shipped[t]=(S.shipped[t]||0)+1;
+  const a=S.resActive;
+  if(a){const x=RESEARCH.find(y=>y.id===a.id),need=x&&x.need[t];
+    if(need&&(a.got[t]||0)<need){a.got[t]=(a.got[t]||0)+1;if(!resNeedLeft(a))completeResearch();return;}}
+  const v=ITEMS[t].value;S.money+=v;S.earnAcc+=v;
   let c=null;for(const o of S.contracts)if(o.item===t&&o.got<o.qty&&(!c||o.left<c.left))c=o;
   if(c){c.got++;if(c.got>=c.qty){S.money+=c.bonus;S.earnAcc+=c.bonus;S.contracts.splice(S.contracts.indexOf(c),1);
     notify(ICON[t],'+$'+fmtMoney(c.bonus)+' contract','good');UI.sound('coin');float(HX+1,HY,'+$'+fmtMoney(c.bonus),PAL.good,1.6);S.nextContract=Math.min(S.nextContract,20);}}
@@ -824,9 +831,9 @@ const ROTATABLE=['belt','miner','smelter','assembler','tunnel','storage'];
 const NAME={belt:'Belt',miner:'Drill',smelter:'Smelter',assembler:'Assembler',splitter:'Splitter',tunnel:'Tunnel',storage:'Storage',depot:'Depot',delete:'Remove',inspect:'Select',hub:'Hub'};
 const TOOL_INFO={
   belt:'Drag to lay a line. <b>2 items</b> per tile.',
-  miner:'Place on ore. Ore leaves by the <b>arrow</b>.',
+  miner:'Place on ore. Drag from it to aim the <b>arrow</b>.',
   smelter:'Ore in, plate / wire / glass out.',
-  assembler:'Makes one <b>recipe</b>. Inputs on 3 sides, output at the arrow.',
+  assembler:'Makes one <b>recipe</b>. Drag from it to aim the output.',
   splitter:'Shares items out its other sides. Set a <b>filter</b> per side.',
   tunnel:'Two tunnels, same direction, up to <b>4 tiles</b> apart.',
   storage:'Holds <b>60</b> items. Releases when there is room.',
@@ -927,8 +934,8 @@ function renderTray(){
   if(b){
     const art=b.type==='hub'?G('target'):`<img alt="" src="${toolIcon(b.type,b.recipe)}">`;
     const pill=b.type==='hub'?`<span class="status-pill" id="selStatus"></span>`:UI.infoBtn(detailHTML(b),'Details').replace('class="info-dot"','class="status-pill status-pill--btn" id="selStatus"');
-    parts.push(UI.h(`<div class="tray__name tray__name--stack">${art}<span class="nm"><span>${NAME[b.type]}</span>${pill}</span></div>`));
-    if(b.type==='assembler')parts.push(recipeChip(b.recipe,()=>openRecipePicker(b)));
+    parts.push(UI.h(`<div class="tray__name tray__name--stack">${art}<span class="nm"><span>${b.type==='assembler'?ITEMS[b.recipe].name+`<span class="ins-mini">${recipeInputs(b.recipe)}</span>`:NAME[b.type]}</span>${pill}</span></div>`));
+    if(b.type==='assembler'){const c=UI.h(`<button class="chip">${G('grid','glyph glyph--sm')}<span>Recipe</span></button>`);c.onclick=()=>openRecipePicker(b);parts.push(c);}
     if(b.type==='splitter')parts.push(sidesChip(b.filters,()=>openSplitEditor(b)));
     if(b.type!=='hub'){const d=UI.h(`<button class="icon-btn" aria-label="Remove" style="color:var(--bad)">${G('trash')}</button>`);d.onclick=()=>{beginOp();remove(b.x,b.y);endOp();UI.sound('remove');sel=null;renderTray();};parts.push(d);}
   }else if(tool==='assembler')parts.push(recipeChip(recipe,()=>openRecipePicker(null)));
@@ -1009,12 +1016,6 @@ function openSplitEditor(b){
 
 // ---------- book (recipes, upgrades, research) ----------
 function upgCost(u){return S.mode==='lh'?400*Math.pow(2,S.upg[u.id]):Math.round(u.base*Math.pow(1.8,S.upg[u.id]));}
-function buyResearch(id){
-  const x=RESEARCH.find(y=>y.id===id);if(!x||S.res.has(id)||S.money<x.cost||!x.req.every(q=>S.res.has(q)))return;
-  S.money-=x.cost;S.res.add(id);S.tools=lhTools();S.recipes=lhRecipes();
-  if(!S.recipes.includes(recipe))recipe=S.recipes[0]||'gear';
-  buildTools();setTool(tool);notify('flask','Researched: '+x.name,'info');UI.sound('coin');lhSave();updateUI();
-}
 function buyUpg(id){
   if(id==='pr'){const cost=300*Math.pow(2,S.pr);if(S.money>=cost&&S.strikes>0){S.money-=cost;S.pr++;S.strikes--;}}
   else{const u=UPG.find(u=>u.id===id),cost=upgCost(u);if(S.money>=cost){S.money-=cost;S.upg[id]++;if(S.mode==='lh')lhSave();}}
@@ -1038,47 +1039,130 @@ function upgradesHTML(){
   if(S.mode==='shift'){const cost=300*Math.pow(2,S.pr);h+=`<div class="row">${G('flag')}<span class="row__label">Win back reputation<small>Restores one missed order</small></span><button class="btn btn--secondary btn--buy" data-u="pr" ${S.money<cost||!S.strikes?'disabled':''}>${G('coin')}$${fmtMoney(cost)}</button></div>`;}
   return h+'</div>';
 }
-function researchHTML(){
-  const open=RESEARCH.filter(x=>!S.res.has(x.id)),done=RESEARCH.filter(x=>S.res.has(x.id));
-  const art=x=>{const r=x.id;return ITEMS[r]?ICON[r]:r==='quartz'?ICON.glass:TOOLS.find(t=>t.id===r)?toolIcon(r):ICON.gear;};
-  let h='<div class="rows">'+open.map(x=>{const ok=x.req.every(q=>S.res.has(q));
-    return `<div class="row"${ok?'':' style="opacity:.55"'}><img alt="" src="${art(x)}" style="width:28px;height:28px${ok?'':';filter:grayscale(1)'}"><span class="row__label">${x.name}<small>${ok?x.desc:G('lock','glyph glyph--sm').replace('class="glyph glyph--sm"','class="glyph glyph--sm" style="display:inline;vertical-align:-3px"')+' '+x.req.filter(q=>!S.res.has(q)).map(q=>RESEARCH.find(y=>y.id===q).name).join(' + ')}</small></span><button class="btn btn--secondary btn--buy" data-res="${x.id}" ${!ok||S.money<x.cost?'disabled':''}>${G('coin')}$${fmtMoney(x.cost)}</button></div>`;}).join('')+'</div>';
-  if(done.length)h+=`<div class="section-label">${G('check','glyph glyph--sm')}Done</div><div class="kv">${done.map(x=>`<span class="chip chip--ghost"><img alt="" src="${art(x)}">${x.name}</span>`).join('')}</div>`;
-  return h;
+function resArt(id){return ITEMS[id]?ICON[id]:id==='quartz'?ICON.glass:TOOLS.find(t=>t.id===id)?toolIcon(id):ICON.gear;}
+function resState(x){return S.res.has(x.id)?'done':S.resActive&&S.resActive.id===x.id?'active':x.req.every(q=>S.res.has(q))?'open':'locked';}
+function researchTreeHTML(selId){
+  const rowH=118,h=5*rowH,X=c=>(c+.5)*100;
+  let lines='';
+  for(const x of RESEARCH)for(const q of x.req){const p=RESEARCH.find(y=>y.id===q);
+    const x1=X(p.col),y1=p.tier*rowH+86,x2=X(x.col),y2=x.tier*rowH+8,my=(y1+y2)/2,lit=S.res.has(q);
+    lines+=`<path d="M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}" class="rline-l${lit?' is-lit':''}" vector-effect="non-scaling-stroke"/>`;}
+  const nodes=RESEARCH.map(x=>{const st=resState(x),pct=st==='active'?resProgress(S.resActive):st==='done'?1:0;
+    return `<button class="rnode rnode--${st}${selId===x.id?' is-selected':''}" data-node="${x.id}" style="left:${(x.col+.5)/3*100}%;top:${x.tier*rowH}px" aria-label="${x.name}">
+      <span class="rnode__art" style="--p:${Math.round(pct*360)}deg"><img alt="" src="${resArt(x.id)}"></span><span class="rnode__name">${x.name}</span>
+      ${st==='done'?`<span class="rnode__mark">${G('check')}</span>`:st==='locked'?`<span class="rnode__mark rnode__mark--lock">${G('lock')}</span>`:''}</button>`;}).join('');
+  return `<div class="rtree" style="height:${h}px"><svg viewBox="0 0 300 ${h}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}</div>`;
+}
+function researchDetailHTML(id){
+  const x=RESEARCH.find(y=>y.id===id);if(!x)return '';
+  const st=resState(x),a=st==='active'?S.resActive:null,busy=S.resActive&&S.resActive.id!==id;
+  const needs=Object.entries(x.need).map(([k,n])=>{const g=a?(a.got[k]||0):st==='done'?n:0;
+    return `<div class="need-row">${itemImg(k)}<span class="need-row__l">${ITEMS[k].name}<span class="bar${g>=n?' bar--good':''}"><i style="width:${g/n*100}%"></i></span></span><span class="need-row__v">${g}/${n}</span></div>`;}).join('');
+  let act='';
+  if(st==='open')act=busy?`<button class="btn btn--secondary btn--block" disabled>${G('flask')}<span>Finish current research first</span></button>`
+    :`<button class="btn btn--primary btn--block" data-start="${x.id}" ${S.money<x.cost?'disabled':''}>${G('flask')}<span>Start · $${fmtMoney(x.cost)}</span></button>`;
+  else if(st==='locked')act=`<div class="lede">${G('lock','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px"')} Needs ${x.req.filter(q=>!S.res.has(q)).map(q=>RESEARCH.find(y=>y.id===q).name).join(' + ')}</div>`;
+  else if(st==='active')act=`<div class="lede">${G('target','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px;color:var(--accent)"')} Ship these to the hub</div>`;
+  return `<div class="rdetail fade-in"><div class="rdetail__head"><img alt="" src="${resArt(x.id)}"><div><b>${x.name}</b><small>${x.desc}</small></div>
+    <span class="status-pill${st==='done'?' status-pill--good':st==='active'?' status-pill--warn':''}">${st==='done'?G('check')+'Done':st==='active'?Math.round(resProgress(a)*100)+'%':st==='locked'?G('lock')+'Locked':'Ready'}</span></div>
+    <div class="need-list">${needs}</div>${act}</div>`;
+}
+function startResearch(id){
+  const x=RESEARCH.find(y=>y.id===id);if(!x||S.res.has(id)||S.resActive||S.money<x.cost||!x.req.every(q=>S.res.has(q)))return;
+  S.money-=x.cost;S.resActive={id,got:{}};notify('flask','Research started','info');UI.sound('confirm');lhSave();updateUI();
+}
+function completeResearch(){
+  const x=RESEARCH.find(y=>y.id===S.resActive.id);S.res.add(x.id);S.resActive=null;
+  S.tools=lhTools();S.recipes=lhRecipes();if(!S.recipes.includes(recipe))recipe=S.recipes[0]||'gear';
+  buildTools();setTool(tool);notify(resArt(x.id),x.name+' unlocked','good');UI.sound('win');lhSave();
+}
+const buyResearch=startResearch;
+
+// ---------- production planner ----------
+const ORE_ITEMS=['ironOre','copperOre','quartz'];
+function planFor(item,rate){
+  const am=machMult(),drill=60/MINER_TIME*minerMult();
+  if(ORE_ITEMS.includes(item))return {item,rate,machine:'miner',count:rate/drill,kids:[]};
+  if(SMELT_OF[item]){const ore=SMELT_OF[item];return {item,rate,machine:'smelter',count:rate/(60/SMELT[ore].time*am),kids:[planFor(ore,rate)]};}
+  const rc=RECIPES[item];return {item,rate,machine:'assembler',count:rate/(60/rc.time*am),kids:Object.entries(rc.in).map(([i,n])=>planFor(i,rate*n))};
+}
+function plannerOn(){try{return localStorage.getItem('throughput-planner')!=='0';}catch(e){return true;}}
+function planHTML(item,rate,counts){
+  const tot={};
+  const row=(n,d)=>{const m=n.machine,c=Math.ceil(n.count-1e-6);
+    const key=m==='miner'?'miner:'+n.item:m;tot[key]=(tot[key]||0)+n.count;
+    return `<div class="plan-row" style="--d:${d}">${itemImg(n.item)}<span class="plan-row__l">${ITEMS[n.item].name}<small>${counts?f1(n.rate)+'/min':(d?f1(n.rate)+'×':'')}</small></span>
+      <span class="plan-row__m"><img alt="" src="${toolIcon(m,m==='assembler'?n.item:'')}">${counts?`<b>×${c}</b>`:''}</span></div>`+n.kids.map(k=>row(k,d+1)).join('');};
+  const tree=row(planFor(item,rate),0);
+  if(!counts)return `<div class="plan">${tree}</div>`;
+  const chips=Object.entries(tot).map(([k,v])=>{const [m,ore]=k.split(':');return `<span class="chip chip--ghost"><img alt="" src="${toolIcon(m,m==='assembler'?'':'')}">${ore?itemImg(ore).replace('<img','<img style="width:16px;height:16px"'):''}×${Math.ceil(v-1e-6)}</span>`;}).join('');
+  return `<div class="plan">${tree}</div><div class="kv">${chips}</div>`;
+}
+function plannerItems(){
+  if(S.mode==='lh')return Object.keys(OBASE).filter(lhCanMake);
+  if(S.mode==='camp')return ['plate','wire','glass'].concat(S.recipes);
+  return Object.keys(OBASE);
+}
+function plannerPanel(){
+  const el=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>');
+  const items=plannerItems();let item=plannerPanel.item&&items.includes(plannerPanel.item)?plannerPanel.item:items[items.length-1];
+  const RATES=[5,10,15,20,30,40,60,90,120];let ri=plannerPanel.ri==null?1:plannerPanel.ri;
+  const draw=()=>{plannerPanel.item=item;plannerPanel.ri=ri;
+    el.innerHTML=`<div class="chip-row">${items.map(k=>`<button class="chip${k===item?' is-selected':''}" data-it="${k}">${itemImg(k)}</button>`).join('')}</div>
+      <div class="stepper"><button class="icon-btn icon-btn--solid" data-st="-1" aria-label="Less">${G('back')}</button><span class="stepper__v"><b>${RATES[ri]}</b> ${ITEMS[item].name} / min</span><button class="icon-btn icon-btn--solid" data-st="1" aria-label="More">${G('chev')}</button></div>
+      <div class="fade-in">${planHTML(item,RATES[ri],true)}</div>`;
+    el.querySelectorAll('[data-it]').forEach(b=>b.onclick=()=>{item=b.dataset.it;UI.sound('tick');draw();});
+    el.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{ri=Math.max(0,Math.min(RATES.length-1,ri+ +b.dataset.st));UI.sound('tick');draw();});};
+  draw();return el;
 }
 function openBook(){
-  const tabs=S.mode==='lh'?[{id:'res',label:'Research'},{id:'upg',label:'Upgrades'},{id:'rates',label:'Rates'}]:S.mode==='shift'?[{id:'upg',label:'Upgrades'},{id:'rates',label:'Rates'}]:[{id:'rates',label:'Rates'}];
-  let tab=tabs[0].id;
+  const plan=plannerOn()?[{id:'plan',label:'Planner'}]:[];
+  const tabs=S.mode==='lh'?[{id:'res',label:'Research'},{id:'upg',label:'Upgrades'},...plan,{id:'rates',label:'Rates'}]
+    :S.mode==='shift'?[{id:'upg',label:'Upgrades'},...plan,{id:'rates',label:'Rates'}]:[...plan,{id:'rates',label:'Rates'}];
+  let tab=openBook.tab&&tabs.some(t=>t.id===openBook.tab)?openBook.tab:tabs[0].id;
+  let selRes=S.mode==='lh'?(S.resActive?S.resActive.id:(RESEARCH.find(x=>resState(x)==='open')||RESEARCH[0]).id):null;
   const body=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s4)"></div>');
   const content=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>');
-  const draw=()=>{content.innerHTML=tab==='rates'?ratesHTML():tab==='upg'?upgradesHTML():researchHTML();
+  const draw=()=>{openBook.tab=tab;content.innerHTML='';
+    if(tab==='plan')content.append(plannerPanel());
+    else if(tab==='res'){content.innerHTML=researchTreeHTML(selRes)+researchDetailHTML(selRes);
+      content.querySelectorAll('[data-node]').forEach(b=>b.onclick=()=>{selRes=b.dataset.node;UI.sound('tick');draw();requestAnimationFrame(()=>content.querySelector('.rdetail').scrollIntoView({behavior:UI.reduced()?'auto':'smooth',block:'nearest'}));});
+      content.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{startResearch(b.dataset.start);draw();});}
+    else content.innerHTML=tab==='rates'?ratesHTML():upgradesHTML();
     content.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{buyUpg(b.dataset.u);draw();});
-    content.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{buyResearch(b.dataset.res);draw();});
     content.classList.remove('fade-in');void content.offsetWidth;content.classList.add('fade-in');};
   if(tabs.length>1)body.append(UI.seg(tabs,tab,id=>{tab=id;draw();}));
   body.append(content);draw();
   const was=S.paused;S.paused=true;updateUI();
-  UI.sheet({title:S.mode==='camp'?'Rates':S.mode==='lh'?'Station':'Shop',sub:`${G('coin','glyph glyph--sm').replace('class="glyph glyph--sm"','class="glyph glyph--sm" style="display:inline;vertical-align:-3px;color:var(--accent)"')} $${fmtMoney(S.money)}`,size:'full',body,onClose:()=>{S.paused=was;updateUI();}});
+  UI.sheet({title:S.mode==='camp'?'Factory book':S.mode==='lh'?'Station':'Shop',sub:`${G('coin','glyph glyph--sm').replace('class="glyph glyph--sm"','class="glyph glyph--sm" style="display:inline;vertical-align:-3px;color:var(--accent)"')} $${fmtMoney(S.money)}`,size:'full',body,onClose:()=>{S.paused=was;updateUI();}});
 }
 
 // ---------- goals sheet ----------
+function goalRow(item,mid,trail,rate,rateLbl,open){
+  return `<div class="goal-item${open?' is-open':''}"><button class="row goal-item__head">${itemImg(item).replace('<img','<img style="width:28px;height:28px"')}<span class="row__label">${mid}</span><span class="row__trail">${trail}</span>${G('down','glyph glyph--sm goal-item__chev')}</button>
+    <div class="goal-item__tree">${plannerOn()?`<div class="plan-note">${G('target','glyph glyph--sm')}<span>${rateLbl}</span><b>${f1(rate)}/min</b></div>`:`<div class="plan-note">${G('grid','glyph glyph--sm')}<span>Recipe</span></div>`}${planHTML(item,plannerOn()?rate:1,plannerOn())}</div></div>`;
+}
 function openGoals(){
-  const body=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s4)"></div>');
-  let title='Goals',sub='';
+  const body=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>');
+  let title='Goals',sub='';const bar=(p,c)=>`<div class="bar ${c||''}" style="margin-top:6px"><i style="width:${Math.min(1,p)*100}%"></i></div>`;
+  let rows=[];
   if(S.mode==='camp'){const L=LEVELS[S.level];title=L.name;sub=`Outpost ${S.level+1}`;
     body.append(UI.h(`<div class="quote">${G('flag')}<span>${L.brief}</span></div>`));
-    body.append(UI.h(`<div class="rows">${S.orders.map(o=>`<div class="row" style="cursor:default">${itemImg(o.item).replace('<img','<img style="width:28px;height:28px"')}<span class="row__label">${ITEMS[o.item].name}<div class="bar${o.got>=o.qty?' bar--good':''}" style="margin-top:6px"><i style="width:${o.got/o.qty*100}%"></i></div></span><span class="row__trail">${o.got}/${o.qty}</span></div>`).join('')}</div>`));
-    body.append(UI.h(`<div class="tile-grid">${parTiles(S.time,buildCost(),L)}<div class="stat-tile"><span class="k">${G('clock')}Time left</span><span class="v">${fmtT(S.limit-S.time)}</span></div></div>`));
-  }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()}`;
-    body.append(UI.h(`<div class="rows">${S.orders.map(o=>`<div class="row" style="cursor:default">${itemImg(o.item).replace('<img','<img style="width:28px;height:28px"')}<span class="row__label">${ITEMS[o.item].name} · ${o.got}/${o.qty}<div class="bar${o.left<20?' bar--urgent':' bar--time'}" style="margin-top:6px"><i style="width:${o.left/o.total*100}%"></i></div></span><span class="row__trail" style="color:var(--accent)">+$${o.reward}</span></div>`).join('')||'<div class="row" style="cursor:default;color:var(--text-2)">Next order in '+fmtT(S.nextOrder)+'</div>'}</div>`));
-    body.append(UI.h(`<div class="tile-grid"><div class="stat-tile"><span class="k">${G('flag')}Misses left</span><span class="v">${S.maxStrikes-S.strikes}<small>of ${S.maxStrikes}</small></span></div><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${S.completed}</span></div></div>`));
+    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}${bar(o.got/o.qty,o.got>=o.qty?'bar--good':'')}`,`${o.got}/${o.qty}`,o.qty/(L.par.time/60),`For ★ ${L.par.time}s`));
+  }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()} · next in ${fmtT(S.nextOrder)}`;
+    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name} · ${o.got}/${o.qty}${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span style="color:var(--accent)">+$${o.reward}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
   }else{title='Kessa Station';const m=MILESTONES[S.ms];sub=`Milestone ${Math.min(S.ms+1,MILESTONES.length)} of ${MILESTONES.length}`;
     body.append(UI.h(`<div class="quote">${G('flag')}<span>${S.msg}</span></div>`));
-    if(m)body.append(UI.h(`<div class="rows"><div class="row" style="cursor:default">${G('trophy')}${itemImg(m.item).replace('<img','<img style="width:28px;height:28px"')}<span class="row__label">Ship ${m.n} ${ITEMS[m.item].name}<div class="bar" style="margin-top:6px"><i style="width:${Math.min(1,(S.shipped[m.item]||0)/m.n)*100}%"></i></div></span><span class="row__trail" style="color:var(--accent)">+$${fmtMoney(m.bonus)}</span></div></div>`));
-    if(S.contracts.length)body.append(UI.h(`<div class="section-label">${G('target','glyph glyph--sm')}Contracts</div>`));
-    if(S.contracts.length)body.append(UI.h(`<div class="rows">${S.contracts.map(o=>`<div class="row" style="cursor:default">${itemImg(o.item).replace('<img','<img style="width:28px;height:28px"')}<span class="row__label">${ITEMS[o.item].name} · ${o.got}/${o.qty}<div class="bar bar--time" style="margin-top:6px"><i style="width:${o.left/o.total*100}%"></i></div></span><span class="row__trail" style="color:var(--accent)">+$${fmtMoney(o.bonus)}</span></div>`).join('')}</div>`));
+    if(m)rows.push(goalRow(m.item,`Ship ${m.n} ${ITEMS[m.item].name}${bar((S.shipped[m.item]||0)/m.n)}`,`<span style="color:var(--accent)">+$${fmtMoney(m.bonus)}</span>`,20,'Steady line'));
+    rows=rows.concat(S.contracts.map(o=>goalRow(o.item,`${ITEMS[o.item].name} · ${o.got}/${o.qty}${bar(o.left/o.total,'bar--time')}`,`<span style="color:var(--accent)">+$${fmtMoney(o.bonus)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time')));
   }
-  UI.sheet({title,sub,body});
+  rows=rows.map((h,i)=>i===0?h.replace('class="goal-item"','class="goal-item is-open"'):h);
+  const list=UI.h(`<div class="goal-list">${rows.join('')}</div>`);
+  list.querySelectorAll('.goal-item__head').forEach(b=>b.onclick=()=>{b.parentElement.classList.toggle('is-open');UI.sound('tick');});
+  body.append(list);
+  if(S.mode==='camp'){const L=LEVELS[S.level];body.append(UI.h(`<div class="tile-grid">${parTiles(S.time,buildCost(),L)}</div>`));}
+  if(S.mode==='shift')body.append(UI.h(`<div class="tile-grid"><div class="stat-tile"><span class="k">${G('flag')}Misses left</span><span class="v">${S.maxStrikes-S.strikes}<small>of ${S.maxStrikes}</small></span></div><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${S.completed}</span></div></div>`));
+  UI.sheet({title,sub,body,size:'full'});
 }
 function parTiles(t,c,L,rec){
   const tHit=t<=L.par.time,cHit=c<=L.par.cost;
@@ -1091,17 +1175,17 @@ function goalChip(img,val,pct,cls,barCls){return `<button class="goal ${cls||''}
 function ghostChip(inner,cls){return `<button class="goal goal--ghost ${cls||''}">${inner}</button>`;}
 function updateHud(){
   UI.tweenNumber($('vCash'),Math.floor(S.money),v=>'$'+fmtMoney(v));
+  const net=S.mode==='lh'?S.inc-S.upkeep:null,ns=$('vNet');ns.hidden=net==null;if(net!=null){ns.textContent=(net<0?'−':'+')+fmtMoney(Math.abs(net))+'/m';ns.className='sub'+(net<0?' neg':'');}
   let h='';
   if(S.mode==='camp'){const L=LEVELS[S.level];
     h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small>`,o.got/o.qty,o.got>=o.qty?'is-done':'')).join('');
-    h+=ghostChip(`${G('clock','glyph glyph--sm')}<span>${fmtS(S.time)}</span><span class="par-suffix">/${L.par.time}s</span>`,S.time<=L.par.time?'is-hit':'');
-    h+=ghostChip(`${G('star','glyph glyph--sm')}<span>$${buildCost()}</span><span class="par-suffix">/${L.par.cost}</span>`,buildCost()<=L.par.cost?'is-hit':'');
+    const tH=S.time<=L.par.time,cH=buildCost()<=L.par.cost;
+    h+=`<button class="goal goal--ghost goal--stack"><span class="${tH?'hit':''}">${G('clock','glyph glyph--sm')}${fmtS(S.time)}<small>/${L.par.time}s</small></span><span class="${cH?'hit':''}">${G('star','glyph glyph--sm')}$${buildCost()}<small>/${L.par.cost}</small></span></button>`;
   }else if(S.mode==='shift'){
     h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty} · ${fmtT(o.left)}</small>`,o.got/o.qty,o.left<20?'is-urgent':'')).join('');
-    if(S.orders.length<MAX_ORDERS)h+=ghostChip(`${G('clock','glyph glyph--sm')}<span>+${fmtT(S.nextOrder)}</span>`);
     h+=ghostChip([0,1,2].map(i=>`<span style="width:8px;height:8px;border-radius:2px;background:${i<S.maxStrikes-S.strikes?'var(--good)':'var(--bad)'}"></span>`).join(''));
-  }else{const m=MILESTONES[S.ms],net=S.inc-S.upkeep;
-    h+=ghostChip(`${G('arrowUp','glyph glyph--sm').replace('<svg','<svg style="transform:rotate('+(net<0?180:0)+'deg)"')}<span>$${fmtMoney(Math.abs(net))}/min</span>`,net>=0?'is-hit':'');
+  }else{const m=MILESTONES[S.ms];
+    if(S.resActive)h+=goalChip(`<span style="position:relative;display:grid"><img alt="" src="${resArt(S.resActive.id)}"><span style="position:absolute;right:-5px;bottom:-5px;color:var(--info)">${G('flask','glyph glyph--sm')}</span></span>`,`${Math.round(resProgress(S.resActive)*100)}<small>%</small>`,resProgress(S.resActive),'goal--res');
     if(m)h+=goalChip(`<span style="position:relative;display:grid">${itemImg(m.item)}<span style="position:absolute;right:-5px;bottom:-5px;color:var(--accent)">${G('trophy','glyph glyph--sm')}</span></span>`,`${Math.min(m.n,S.shipped[m.item]||0)}<small>/${m.n}</small>`,Math.min(1,(S.shipped[m.item]||0)/m.n));
     h+=S.contracts.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty} · ${fmtT(o.left)}</small>`,o.got/o.qty,o.left<30?'is-urgent':'')).join('');
   }
@@ -1125,7 +1209,13 @@ function describe(b){return detailHTML(b);}
 let drag=null,lastBad=0;
 const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
 function tileOf(e){const r=cv.getBoundingClientRect();const vx=(e.clientX-r.left)/r.width*VW,vy=(e.clientY-r.top)/r.height*VH;
-  return{x:Math.floor(cam.x+vx/cam.z),y:Math.floor(cam.y+vy/cam.z),vx,vy};}
+  const fx=cam.x+vx/cam.z,fy=cam.y+vy/cam.z;return{x:Math.floor(fx),y:Math.floor(fy),vx,vy,fx,fy};}
+const AIMABLE=t=>ROTATABLE.includes(t)&&t!=='belt';
+// press on a machine and drag: its output turns toward the drag (one undo step)
+function aimAt(d,e){const p=tileOf(e),dx=p.fx-(d.b.x+.5),dy=p.fy-(d.b.y+.5);if(Math.hypot(dx,dy)<.55)return false;
+  const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?0:2):(dy>0?1:3);
+  if(dir!==d.b.dir){if(!d.rec){record(d.b.x,d.b.y);d.rec=true;}d.b.dir=dir;d.b.born=NOW();gdir=dir;UI.sound('tick');UI.haptic(6);relink();trayKey='';renderTray();}
+  return true;}
 function clampCam(){
   cam.z=Math.max(.45,Math.min(1.6,cam.z));
   const vw=VW/cam.z,vh=VH/cam.z;
@@ -1168,6 +1258,8 @@ cv.addEventListener('pointerdown',e=>{
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(S.mode==='lh'&&ptrs.size===2){if(drag){const had=curOps&&curOps.length;drag=null;endOp();if(had)undo();}pinch={...pinchInfo(),z:cam.z};return;}
   const p=tileOf(e);
+  const pre=cell(p.x,p.y)?.b;
+  if(e.button===0&&pre&&AIMABLE(pre.type)&&tool!=='delete'&&tool!=='belt'&&owns(p.x,p.y)){cv.setPointerCapture(e.pointerId);beginOp();drag={mode:'aim',b:pre,p,moved:false};return;}
   if(e.button===1||(tool==='inspect'&&S.mode==='lh')){cv.setPointerCapture(e.pointerId);drag={mode:'pan',sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,p,moved:false};return;}
   if(!cell(p.x,p.y))return;
   cv.setPointerCapture(e.pointerId);hover=p;beginOp();
@@ -1178,6 +1270,7 @@ cv.addEventListener('pointerdown',e=>{
   if(tool==='inspect'){drag={mode:'select',p};return;}
   if(ex){drag={mode:'place',last:p,start:p,tapOn:ex};return;}
   sel=null;drag={mode:'place',last:p,start:p};act(p.x,p.y,'place',gdir);
+  const nb=cell(p.x,p.y).b;if(nb&&nb!==ex&&AIMABLE(nb.type))drag={mode:'aim',b:nb,p,moved:true,rec:true,placed:true};
 });
 cv.addEventListener('pointermove',e=>{
   if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -1185,6 +1278,7 @@ cv.addEventListener('pointermove',e=>{
     cam.z=Math.max(.45,Math.min(1.6,pinch.z*q.d/pinch.d));cam.x=wx-q.vx/cam.z;cam.y=wy-q.vy/cam.z;pinch.vx=q.vx;pinch.vy=q.vy;clampCam();return;}
   if(drag&&drag.mode==='pan'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>8)drag.moved=true;if(!drag.moved)return;const r=cv.getBoundingClientRect();
     cam.x=drag.cx-(e.clientX-drag.sx)/r.width*VW/cam.z;cam.y=drag.cy-(e.clientY-drag.sy)/r.height*VH/cam.z;clampCam();return;}
+  if(drag&&drag.mode==='aim'){if(aimAt(drag,e))drag.moved=true;return;}
   const p=tileOf(e);const inside=!!cell(p.x,p.y);
   if(e.pointerType==='mouse'||drag)hover=inside?p:null;
   if(!drag||!inside||drag.mode==='select')return;
@@ -1205,6 +1299,7 @@ function endDrag(e){
   if(!drag){if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='pan'){if(!drag.moved&&cell(drag.p.x,drag.p.y)){if(S.mode==='lh'&&!owns(drag.p.x,drag.p.y))claimPlot(drag.p.x,drag.p.y);else selectAt(drag.p);}drag=null;return;}
   if(drag.mode==='select'){selectAt(drag.p);drag=null;endOp();return;}
+  if(drag.mode==='aim'){const d=drag;drag=null;endOp();if(!d.placed&&(!d.moved||tool==='inspect')){sel=d.b;UI.sound('tick');}renderTray();if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.tapOn){const b=drag.tapOn;drag=null;curOps=null;sel=b;UI.sound('tick');renderTray();if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='place'&&tool==='tunnel'&&e&&drag.start){
     const p=tileOf(e),s0=drag.start;
@@ -1296,8 +1391,10 @@ function settingsRows(){
   const rows=UI.h(`<div class="rows">
     <button class="row" data-k="sound">${G(UI.muted?'mute':'sound')}<span class="row__label">Sound</span><span class="switch${UI.muted?'':' is-on'}"></span></button>
     <button class="row" data-k="motion">${G('motion')}<span class="row__label">Reduce motion</span><span class="switch${UI.reduced()?' is-on':''}"></span></button>
+    <button class="row" data-k="plan">${G('grid')}<span class="row__label">Planner<small>Shows build counts</small></span><span class="switch${plannerOn()?' is-on':''}"></span></button>
     <div class="row" style="cursor:default">${G(Cloud.ready?'check':'station')}<span class="row__label">Progress<small>${Cloud.ready?'Saved to your account':'Saved on this device'}</small></span></div></div>`);
   rows.querySelector('[data-k=sound]').onclick=e=>{UI.setMuted(!UI.muted);e.currentTarget.querySelector('.switch').classList.toggle('is-on',!UI.muted);e.currentTarget.querySelector('.glyph').outerHTML=G(UI.muted?'mute':'sound');UI.sound('tick');};
+  rows.querySelector('[data-k=plan]').onclick=e=>{const on=!plannerOn();try{localStorage.setItem('throughput-planner',on?'1':'0');}catch(_){}e.currentTarget.querySelector('.switch').classList.toggle('is-on',on);UI.sound('tick');};
   rows.querySelector('[data-k=motion]').onclick=e=>{const on=!document.documentElement.classList.contains('reduce-motion');UI.setReduceMotion(on);e.currentTarget.querySelector('.switch').classList.toggle('is-on',on);UI.sound('tick');};
   return rows;
 }
@@ -1452,7 +1549,14 @@ $('bSpeed').onclick=toggleSpeed;
 $('bMenu').onclick=showPauseMenu;
 $('pCashBtn').onclick=()=>{UI.sound('tick');openBook();};
 $('bUndo').onclick=()=>{undo();UI.sound('tick');renderTray();};
-$('bRot').onclick=rotateAction;
+(function(){const f=$('bRot');let st=null;
+  f.addEventListener('pointerdown',e=>{if(f.disabled)return;f.setPointerCapture(e.pointerId);st={x:e.clientX,y:e.clientY,moved:false,rec:false};});
+  f.addEventListener('pointermove',e=>{if(!st)return;const dx=e.clientX-st.x,dy=e.clientY-st.y;if(Math.hypot(dx,dy)<14)return;st.moved=true;
+    const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?0:2):(dy>0?1:3);const b=sel&&S.bs.includes(sel)&&ROTATABLE.includes(sel.type)?sel:null;
+    if(b){if(b.dir!==dir){if(!st.rec){beginOp();record(b.x,b.y);endOp();st.rec=true;}b.dir=dir;b.born=NOW();relink();UI.sound('tick');}}
+    else if(gdir!==dir){gdir=dir;UI.sound('tick');}renderTray();});
+  const up=()=>{if(!st)return;const moved=st.moved;st=null;if(!moved)rotateAction();};
+  f.addEventListener('pointerup',up);f.addEventListener('pointercancel',()=>{st=null;});})();
 
 // ---------- account save (artifact db: data/users/<id>/save, private to each player) ----------
 // Local storage stays as the fast cache; the account copy follows the player across devices.

@@ -76,12 +76,15 @@ Files:
 | FAB | `.fab` | 48px floating round button on the playfield (undo, rotate) |
 | Row list | `.rows > .row` | menu/settings rows: glyph · label · trailing value/chevron, 56px |
 | Stars | `UI.stars(n, {animate})` | three star glyphs, filled = accent, empty = line |
+| Production tree | `planHTML(item, rate, counts)` | indented recipe tree with machine icon × count; used in the goals sheet and the planner |
+| Research tree | `researchTreeHTML()` + `.rdetail` | nodes on a tier grid, curved connectors; states open / active (progress ring) / done / locked |
 
 ## 5. Gestures
 - Tap = place (build tool) / select (anything else) / open a dialog only through explicit buttons.
 - Tapping an existing building with any tool **selects** it → tray shows its actions (configure, rotate, delete) — the same everywhere.
 - Drag with belt tool = draw a belt that follows the finger. Drag with other build tools = paint. Drag with Delete = erase.
 - Long Haul: drag with Select = pan; two fingers = pan + pinch zoom; a second finger cancels the first finger's action.
+- Aim, don't cycle: press a directional machine (new or existing) and drag toward a side to point its output there; dragging the Rotate FAB aims the selection or the next placement. Tapping the FAB still cycles.
 - Undo is the bottom-left floating button, always visible; keeps 60 steps.
 - Long-press a dock tool (450 ms) for its `(i)` explanation.
 - Surfaces ignore clicks for 280 ms after opening (prevents the tap that opened them from pressing a button inside).
