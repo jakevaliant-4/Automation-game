@@ -199,6 +199,16 @@ button,.tool,.rcp{touch-action:manipulation}
 .sidegrid select{font:inherit;font-size:13px;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px;width:100%}
 .sidegrid .mid img{width:48px;height:48px;display:block}
 .chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.rcp2 .from{display:inline-flex;align-items:center;gap:1px;margin-left:4px;padding-left:5px;border-left:1px solid var(--line);color:var(--muted);font-family:var(--mono);font-size:10px}
+.rcp2 .from img{width:13px;height:13px}
+.rcp2 .plus{margin:0 1px}
+#recipeInfo{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:12px;display:flex;flex-direction:column;gap:4px}
+#recipeInfo .rhead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#recipeInfo .rhead small{color:var(--muted);font-family:var(--mono);font-size:11px}
+#recipeInfo .rneeds{display:flex;flex-wrap:wrap;gap:4px 14px}
+#recipeInfo .need{display:flex;align-items:center;gap:5px}
+#recipeInfo .need small{color:var(--muted);font-size:11px}
+#recipeInfo img{width:18px;height:18px}
 .maphead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .maphead .go{margin-top:0;padding:7px 14px;font-size:14px}
 .maphead p{margin:2px 0 0}
@@ -1065,11 +1075,22 @@ function updateRot(){const a=document.querySelector('#rotBtn .arr');if(a)a.style
 function setTool(t){tool=t&&S.tools.includes(t)?t:'inspect';document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool));renderPicker();}
 function renderPicker(){
   const el=$('recipes');
+  let info=$('recipeInfo');if(!info){info=document.createElement('div');info.id='recipeInfo';el.after(info);}
+  info.hidden=true;
   if(tool==='assembler'){
     el.classList.add('show');el.hidden=false;
-    el.innerHTML=`<span class="lbl">Assembler makes:</span>`+S.recipes.map(k=>`<button class="rcp${k===recipe?' on':''}" data-r="${k}"><img alt="" src="${ICON[k]}">${ITEMS[k].name}</button>`).join('')+
+    const ins=k=>Object.entries(RECIPES[k].in).map(([i,n])=>`${n>1?n+'×':''}<img alt="${ITEMS[i].name}" src="${ICON[i]}">`).join('<span class="plus">+</span>');
+    el.innerHTML=`<span class="lbl">Assembler makes:</span>`+S.recipes.map(k=>`<button class="rcp rcp2${k===recipe?' on':''}" data-r="${k}"><img alt="" src="${ICON[k]}">${ITEMS[k].name}<span class="from">←${ins(k)}</span></button>`).join('')+
       `<span class="hint">Pick one, then click an existing assembler to switch it.</span>`;
     el.querySelectorAll('.rcp').forEach(b=>b.onclick=()=>{recipe=b.dataset.r;renderPicker();});
+    info.hidden=!S.recipes.includes(recipe);
+    if(S.recipes.includes(recipe)){const R0=RECIPES[recipe],am=machMult(),per=60/R0.time*am,drill=60/MINER_TIME*minerMult();
+      const needs=Object.entries(R0.in).map(([i,n])=>{const q=n*per;let src='';
+        const pl=(v,w)=>`${f1(v)} ${w}${f1(v)===1?'':'s'}`;
+        if(SMELT_OF[i])src=`${pl(q/(60/SMELT[SMELT_OF[i]].time*am),'smelter')}, ${pl(q/drill,'drill')}`;
+        else src=pl(q/(60/RECIPES[i].time*am),ITEMS[i].name.toLowerCase()+' assembler');
+        return `<span class="need"><img alt="" src="${ICON[i]}"><b>${n} ${ITEMS[i].name}</b> <small>${f1(q)}/min ≈ ${src}</small></span>`;}).join('');
+      info.innerHTML=`<div class="rhead"><img alt="" src="${ICON[recipe]}"><b>${ITEMS[recipe].name}</b><small>1 every ${f1(R0.time/am)}s · ${f1(per)}/min at full speed</small></div><div class="rneeds">${needs}</div>`;}
   }else if(tool==='splitter'){
     el.classList.add('show');el.hidden=false;
     const any=!splitTpl.some(Boolean);
