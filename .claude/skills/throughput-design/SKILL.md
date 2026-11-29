@@ -32,14 +32,15 @@ Files:
 - **Surfaces** (painted gunmetal, green-grey cast): `--bg-0` void · `--surface-1` HUD/dock/tab backs · `--surface-2` drawers and plates · `--surface-3` keys, rows, cells · `--surface-4` pressed/hover. `--hi` is the 1px top highlight on raised plates. `--float` is the opaque plate over the live map (no glass, ever).
 - **Lines**: `--line`, `--line-2`. **Text**: `--text-1` warm work-sheet white, `--text-2` secondary (passes AA on every surface; the scanner checks), `--text-3` disabled only.
 - **Colour roles** (one job each):
-  - `--accent` safety yellow: run the line / primary action, the current selection, goal progress, the lit route on the map. Nothing else.
-  - `--brass`: earned rewards (stars, record stamp).
+  - `--accent` safety yellow: run the line / the primary action / the hub / building ghosts / goal progress bars. Nothing else.
+  - `--text-1` white outline: the current selection (canvas ring, active tool foot, picked tile, picked tab, selected research).
+  - `--brass`: earned rewards and progress already made (stars, record tag, cleared outposts and the travelled route on the map, done research).
   - `--good` lamp green: met, on, available (toggle on, goal met, research available lamp).
   - `--bad` signal red: jammed, short, destructive.
   - `--warn` orange: waiting/needs input.
   - `--info` cyan: research in progress.
   - `--filter` teal: splitter filters only.
-  - `--hazard` stripes: only where the line is stopped or something is missing/dangerous (stopped play key, "No lab on site" placard, destructive confirm, the HUB plate).
+  - `--hazard` stripes: only on physical things that stop or endanger the line (the stopped run key, destructive confirms, the HUB plate). Notices use a lamp or a stamp instead.
   - Item category colours `--cat-*` and item colours in `ITEMS` belong to items, never to chrome.
 - **Type** (one superfamily + one stencil):
   - `--font-ui` Barlow (DIN-like signage grotesk) for words. Body 500, labels 600.
@@ -73,20 +74,22 @@ phone (portrait)                                   desktop (≥1000px)
 | Rocker bank | `.switches` + `.switch` | labelled toggles in a row; on = lit green lamp. |
 | Drawer | `UI.sheet({title, sub, iconSrc, info, body, foot, size, docked})` | steel drawer, chamfered top; docks right at ≥900px and sizes to content unless `size:'full'`. |
 | Plate (dialog) | `UI.modal({title, sub, stamp:{text,tone}, hazard, body, actions})` | chamfered plate, left-aligned; the **stamp** is the header for results; `hazard` tapes the top of destructive questions. No icon tiles. |
-| Work-order slip | `.slip` (`__head`, `__no`, `__line` with `<i>` dot leader, `__qty`, `__tol`) | the one paper object: torn top edge, boxed quantities, star tolerances. Used for the outpost brief. |
-| Receipt | `.receipt` + `.receipt__row` | dashed-ruled result lines (win, shift over, station report, claim). |
+| Work-order slip | `.slip` (`__head`, `__no`, `__line` with `<i>` dot leader, `__qty`, `__tol`), `.slip--done` | the paper object: torn top edge, boxed quantities, star tolerances. The brief prints it; the win plate returns it filled in (ticks, actuals, stars) under the ONLINE stamp; Quick Shift ends on a time-card slip; a new world's arrival is a manifest slip. Leaders and boxes belong to paper only. |
+| Receipt | `.receipt` + `.receipt__row` | dashed-ruled lines (station report, claim deed). |
 | Order lines | `.order` + `.order__line` | steel ledger lines with a big number on the right (pars in the goals sheet, misses/shipped, first order). |
-| Storeroom ledger | `.ledger` | icon, name, dotted leader, count (stock tab). |
-| Folder tab label | `.section-label`, picker heads | a file-folder tab naming the group below. Never a tracked caps eyebrow, never a hairline rule. |
+| Bins | `.bins` + `.bin` (`__tag`) | stock: bins on a shelf, a dark label strip, the item, the count. |
+| Shelf tag | `.section-label`, picker heads | a small painted plate naming the group below. Same style everywhere; no dot, no caps eyebrow, no hairline. |
 | Binder tabs | `UI.seg` (`.seg__btn`) | chamfered tabs on a rail; the active tab is the lighter one. |
-| Radio readout | `.quote` | inset dark panel, phosphor text: head office / foreman / survey lines. |
-| Placard | `.blocked` | something missing on site; hazard tape across the top. |
+| Dispatch tape | `.quote` | teleprinter tape (pale green paper, sprocket holes): head office / foreman / survey lines. On the goals sheet it shrinks to one `.fine` line. |
+| Out of order | `.oos` with `.stamp--warn` | something missing on site (no lab): an amber stamp beside one line of copy over the dimmed list. |
+| Breaker plate | `.switches` | the settings toggles sit on their own inset plate. |
+| Spike | `.goal--more` + `.spike` | HUD orders that don't fit: their item icons stacked like slips on a spike. |
 | `?` key | `UI.infoBtn` → `.info-dot` | small square key at the header's right edge; opens a popover. |
 | Toast | `UI.toast(glyph, text, kind)` | dispatch slip under the HUD, ≤ 5 words, lamp-coloured glyph. |
 | Item picker | `UI.itemPicker({...})` | parts bin: folder-tab group labels, tiles; selected = pressed-in tile with a yellow lamp. |
 | Lamps | `.lamps` | levels and counts as a row of lamps (upgrade levels, shift misses). |
 | Context card | `#trayCtx` (`.ctx`) | a tag clipped beside the selected machine with an arrow; selection actions only. |
-| Survey map | `showLevels` + `mapTerrain` | grid paper, hatched deposits by the outposts that need them, contours, north arrow in a free corner, hex nodes, lit route, blinking beacon on the next job. |
+| Survey map | `showLevels` + `mapTerrain` | each world's own ground and signature terrain (Kessa rock ridges, Vara dunes round a basin, Halcyon meltwater and floes, Cinder lava flows), hatched deposits by the outposts that need them, hex nodes, brass route, blinking beacon on the next job, labels under nodes. Sideways on desktop. |
 | Production tree | `planHTML(item, rate, counts, noTotals)` | indented recipe tree with machine × count; totals only in the planner tab. |
 | Research tree | `researchTreeHTML()` | schematic: square plates, dashed outline = not built, orthogonal connectors that never cross labels, green lamp = available. |
 
