@@ -1,7 +1,7 @@
 /* =========================================================================
    Throughput UI kit — the only way screens build UI.
    window.UI: icon, sheet, modal, info, toast, itemPicker, stars, seg,
-   tweenNumber, sound, haptic, closeAll. Styles live in design/system.css.
+   sound, haptic, closeAll. Styles live in design/system.css.
    ========================================================================= */
 (function(){
 'use strict';
@@ -11,19 +11,15 @@ const G={
   pick:'<path d="M4.5 9.5C8 5.5 16 5.5 19.5 9.5"/><path d="M12 7v13.5"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/>',
-  rotate:'<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
   info:'<path d="M12 11v6"/><circle cx="12" cy="7" r="1.2" fill="currentColor" stroke="none"/>',
   pause:'<path d="M9 5v14M15 5v14"/>',
   play:'<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',
-  menu:'<circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/>',
   book:'<path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5z"/><path d="M4 20.5A2.5 2.5 0 016.5 23H20v-5"/><path d="M9 8h7"/>',
-  speed:'<path d="M4 6l7 6-7 6zM13 6l7 6-7 6z" fill="currentColor" stroke-width="1.5"/>',
   back:'<path d="M15 5l-7 7 7 7"/>',
   chev:'<path d="M9 5l7 7-7 7"/>',
   down:'<path d="M6 9l6 6 6-6"/>',
   star:'<path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="currentColor" stroke-width="1.2"/>',
   clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  coin:'<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-1-1.6-1.6-2.8-1.6-1.6 0-2.8.9-2.8 2.1 0 2.9 5.8 1.5 5.8 4.5 0 1.2-1.3 2.2-3 2.2-1.3 0-2.5-.6-3-1.7M12 6v1.6M12 16.4V18"/>',
   lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
   check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   pointer:'<path d="M5 3l14 7-6 2-2 6z" fill="currentColor" stroke-width="1.5"/>',
@@ -41,9 +37,7 @@ const G={
   flag:'<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>',
   bolt:'<path d="M13 2L5 13h6l-1 9 8-11h-6z" fill="currentColor" stroke-width="1.2"/>',
   trophy:'<path d="M8 4h8v5a4 4 0 01-8 0z"/><path d="M8 6H4.5a3.5 3.5 0 003.5 4M16 6h3.5a3.5 3.5 0 01-3.5 4M12 13v4M8 21h8M9.5 17h5"/>',
-  cart:'<path d="M3 4h2.5l2.2 11h10.6L20.5 7H7"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
   flask:'<path d="M9 3h6M10 3v6l-5.5 9.5A1.6 1.6 0 005.9 21h12.2a1.6 1.6 0 001.4-2.5L14 9V3"/><path d="M7.2 15h9.6"/>',
-  arrowUp:'<path d="M12 19V5M6 11l6-6 6 6"/>',
   target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   any:'<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/><path d="M8.5 12h7M12 8.5v7"/>',
@@ -195,14 +189,6 @@ function seg(opts,active,onChange){
   requestAnimationFrame(place);new ResizeObserver(place).observe(el);
   return el;
 }
-function tweenNumber(el,v,fmt){
-  if(!el)return;fmt=fmt||(x=>String(Math.round(x)));
-  const from=el._v==null?v:el._v;el._v=v;
-  if(from===v||reduced()){el.textContent=fmt(v);return;}
-  const t0=performance.now(),d=320;cancelAnimationFrame(el._raf);
-  const tick=now=>{const k=Math.min(1,(now-t0)/d),e=1-Math.pow(1-k,3);el.textContent=fmt(from+(v-from)*e);if(k<1)el._raf=requestAnimationFrame(tick);};
-  el._raf=requestAnimationFrame(tick);
-}
 
 // ---- sound (WebAudio, tiny synthesized cues) + haptics ----
 let ac=null,bus=null,noiseBuf=null,muted=false,machinesOn=true,lastDeliver=0;
@@ -262,7 +248,7 @@ function sound(name){
     case 'remove':tone(340,160,.08,'triangle',.06);break;
     case 'bad':tone(140,110,.13,'square',.025);break;
     case 'deliver':{const n=performance.now();if(n-lastDeliver<90)return;lastDeliver=n;tone(1250,1500,.05,'sine',.018);break;}
-    case 'coin':tone(1320,null,.05,'sine',.04);tone(1760,null,.09,'sine',.035,.05);break;
+    case 'reward':tone(1320,null,.05,'sine',.04);tone(1760,null,.09,'sine',.035,.05);break;
     case 'win':[523,659,784,1047].forEach((f,i)=>tone(f,null,.22,'triangle',.05,i*.09));break;
     case 'fail':tone(330,220,.35,'triangle',.05);break;
     // ---- factory ----
@@ -284,6 +270,6 @@ function haptic(ms){try{navigator.vibrate&&navigator.vibrate(ms||10);}catch(e){}
 function setReduceMotion(on){document.documentElement.classList.toggle('reduce-motion',on);try{localStorage.setItem('throughput-rm',on?'1':'0');}catch(e){}}
 try{if(localStorage.getItem('throughput-rm')==='1')document.documentElement.classList.add('reduce-motion');}catch(e){}
 
-window.UI={icon,h,put,sheet,modal,info,infoBtn,closeInfo,toast,setToastTop,itemPicker,stars,seg,tweenNumber,sound,haptic,closeAll,reduced,
+window.UI={icon,h,put,sheet,modal,info,infoBtn,closeInfo,toast,setToastTop,itemPicker,stars,seg,sound,haptic,closeAll,reduced,
   setMuted,get muted(){return muted;},ambient,setMachineSounds,get machineSounds(){return machinesOn;},setReduceMotion,get current(){return current;},esc};
 })();

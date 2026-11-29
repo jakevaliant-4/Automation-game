@@ -10,13 +10,16 @@ require('fs').mkdirSync(out,{recursive:true});
 const SCREENS=[
   ['menu',async p=>{}],
   ['map',async p=>{await p.evaluate(()=>{localStorage.setItem('throughput-camp',JSON.stringify({0:{t:15,c:40},1:{t:40,c:80},2:{t:30,c:200}}));__T.showLevels();});}],
+  ...[1,2,3].map(w=>['map-w'+(w+1),async p=>{await p.evaluate(w=>{const c={};__T.LEVELS.forEach((_,i)=>c[i]={v:__T.REC_V,t:1e4,c:1e4});localStorage.setItem('throughput-camp',JSON.stringify(c));localStorage.setItem('throughput-worlds','[1,2,3,4,5]');if(w<__T.WORLDS.length)__T.showLevels(w);},w);}]),
+  ['world-intro',async p=>{await p.evaluate(()=>{const c={};__T.LEVELS.forEach((_,i)=>c[i]={v:__T.REC_V,t:1e4,c:1e4});localStorage.setItem('throughput-camp',JSON.stringify(c));localStorage.removeItem('throughput-worlds');__T.showLevels(1);});}],
+  ['play-big',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(__T.LEVELS.length-1),true);});}],
   ['brief',async p=>{await p.evaluate(()=>__T.showBrief(5));}],
   ['play',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);});}],
   ['tool-asm',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);__T.setTool('assembler');});}],
-  ['select',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);const S=__T.S;S.money=999;const x0=S.hub.x-3,y0=S.hub.y+1;
+  ['select',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);const S=__T.S;const x0=S.hub.x-3,y0=S.hub.y+1;
     for(let x=x0;x<x0+3;x++){S.grid[y0][x].t='grass';}__T.setRecipe('circuit');__T.place(x0+1,y0,'assembler',0);__T.place(x0,y0,'belt',0);__T.setTool('inspect');__T.selectAt(x0+1,y0);});}],
   ['recipe',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);__T.openRecipePicker(null);});}],
-  ['splitter',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);const S=__T.S;S.money=999;
+  ['splitter',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);const S=__T.S;
     const x0=S.hub.x-3,y0=S.hub.y+1;for(let y=y0-1;y<y0+2;y++)for(let x=x0;x<x0+3;x++){S.grid[y][x].t='grass';}
     __T.place(x0,y0,'belt',0);__T.place(x0+1,y0,'splitter',0);__T.setRecipe('gear');__T.place(x0+2,y0,'assembler',0);__T.place(x0+1,y0-1,'belt',3);
     const b=S.grid[y0][x0+1].b;b.filters=[null,null,null,'wire'];__T.openSplitEditor(b);});
@@ -26,15 +29,14 @@ const SCREENS=[
   ['pause',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);__T.showPauseMenu();});}],
   ['help',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);__T.showHelp();});}],
   ['win',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(0),false);__T.S.time=17;__T.levelWin();});}],
-  ['fail',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(0),false);__T.levelFail();});}],
   ['shift',async p=>{await p.evaluate(()=>{__T.startGame(__T.newShift,false);for(let i=0;i<40;i++)__T.step(.05);});}],
   ['shop',async p=>{await p.evaluate(()=>{__T.startGame(__T.newShift,false);__T.openBook();});}],
   ['gameover',async p=>{await p.evaluate(()=>{__T.startGame(__T.newShift,false);__T.S.completed=4;__T.gameOver();});}],
   ['lh-intro',async p=>{await p.evaluate(()=>{localStorage.removeItem('throughput-lh');__T.startLongHaul();});}],
-  ['lh',async p=>{await p.evaluate(()=>{localStorage.removeItem('throughput-lh');__T.startGame(()=>__T.newLongHaul(null),false);__T.S.money=2000;});}],
-  ['lh-research',async p=>{await p.evaluate(()=>{localStorage.removeItem('throughput-lh');__T.startGame(()=>__T.newLongHaul(null),false);__T.S.money=900;__T.openBook();});}],
+  ['lh',async p=>{await p.evaluate(()=>{localStorage.removeItem('throughput-lh');__T.startGame(()=>__T.newLongHaul(null),false);});}],
+  ['lh-research',async p=>{await p.evaluate(()=>{localStorage.removeItem('throughput-lh');__T.startGame(()=>__T.newLongHaul(null),false);__T.openBook();});}],
   ['lh-claim',async p=>{await p.evaluate(()=>{localStorage.removeItem('throughput-lh');__T.startGame(()=>__T.newLongHaul(null),false);__T.claimPlot(31,20);});}],
-  ['lh-tree',async p=>{await p.evaluate(()=>{localStorage.removeItem('throughput-lh');__T.startGame(()=>__T.newLongHaul(null),false);const S=__T.S;S.money=900;S.res.add('splitter');S.res.add('quartz');S.resActive={id:'assembler',got:{plate:12}};__T.openBook();});}],
+  ['lh-tree',async p=>{await p.evaluate(()=>{localStorage.removeItem('throughput-lh');__T.startGame(()=>__T.newLongHaul(null),false);const S=__T.S;S.res.add('splitter');S.res.add('quartz');S.resActive={id:'assembler',got:{plate:12}};__T.openBook();});}],
   ['planner',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);__T.openBook();});}],
   ['goals-tree',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(6),true);__T.openGoals();});}],
 ];
