@@ -9,10 +9,10 @@
 // ---- glyphs: 24-grid, 2px stroke, round joins, currentColor ----
 const G={
   pick:'<path d="M4.5 9.5C8 5.5 16 5.5 19.5 9.5"/><path d="M12 7v13.5"/>',
-  route:'<path d="M6 19l6-7 6-5"/><path d="M6 15.5l3 1.7v3.5l-3 1.8-3-1.8v-3.5z" fill="currentColor"/><path d="M18 3.5l3 1.7v3.5l-3 1.8-3-1.8V5.2z"/><path d="M12 9.5l2.5 1.4v2.9L12 15.2l-2.5-1.4v-2.9z"/>',
-  timecard:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 7h8M8 11h8M8 15h4"/><path d="M15 15h2v3h-2z" fill="currentColor"/>',
+  route:'<path d="M4 20c4-1 4-6 8-7s5-4 8-8" stroke-dasharray="2.5 3"/><path d="M18 2.5l3.5 2v4L18 10.5l-3.5-2v-4z" fill="currentColor"/>',
+  timecard:'<path d="M6 3h9l3 3v15H6z"/><path d="M9 8h6M9 11.5h6M9 15h3"/><path d="M6 18.5h3" stroke-width="3"/>',
   manual:'<rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V2.5h6V4"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4"/>',
-  panel:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M8 8v8M12 8v8M16 8v8"/><path d="M6.5 13h3M10.5 10h3M14.5 14h3" stroke-width="3"/>',
+  panel:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7v4M12 7v4M16 7v4"/><path d="M8 15v2M12 15v2M16 15v2"/><path d="M6.5 8.5h3M10.5 9.5h3M14.5 8h3" stroke-width="2.6"/>',
   turn:'<path d="M4.5 13a7.5 7.5 0 1 0 2.2-5.3"/><path d="M3.5 3.5v5h5"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/>',
@@ -54,7 +54,7 @@ const G={
   settings:'<path d="M10 3h4l.6 2.6 2.2 1.3 2.6-.8 2 3.5-2 1.8v2.5l2 1.8-2 3.5-2.6-.8-2.2 1.3L14 21h-4l-.6-2.6-2.2-1.3-2.6.8-2-3.5 2-1.8v-2.5l-2-1.8 2-3.5 2.6.8 2.2-1.3z"/><circle cx="12" cy="12" r="3"/>',
   crate:'<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/>',
   nut:'<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="3.2"/>',
-  radio:'<rect x="6" y="8" width="12" height="13" rx="1"/><path d="M14 8l3-5M9 12h6M9 15.5h6"/>',
+  radio:'<rect x="4" y="8" width="16" height="13" rx="1.5"/><path d="M8 8l9-5"/><circle cx="9" cy="14.5" r="2.5"/><path d="M14 12.5h3M14 15h3M14 17.5h3"/>',
   stop:'<rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/>',
 };
 function icon(name,cls){return `<svg class="${cls||'glyph'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${G[name]||''}</svg>`;}
@@ -74,7 +74,7 @@ function closeAll(){if(current)current.close(true);closeInfo();}
 
 // ---- info popovers: any [data-info] button opens UI.info with registered html ----
 const INFO=new Map();let infoN=0;
-function infoBtn(html,label){const id='i'+(++infoN);INFO.set(id,html);return `<button class="info-dot" data-info="${id}" aria-label="${esc(label||'More info')}">${icon('info')}</button>`;}
+function infoBtn(html,label){const id='i'+(++infoN);INFO.set(id,html);return `<button class="info-dot" data-info="${id}" aria-label="${esc(label||'More info')}">?</button>`;}
 let pop=null,popAnchor=null;
 function closeInfo(){if(!pop)return;const p=pop;p.classList.remove('is-open');popAnchor&&popAnchor.classList.remove('is-open');pop=null;popAnchor=null;setTimeout(()=>p.remove(),200);}
 function info(anchor,html){
@@ -178,7 +178,7 @@ function itemPicker(o){
   if(o.any){const g=h(`<div class="picker__group"><div class="picker__grid"></div></div>`);g.firstChild.append(mk(null,`${icon('any')}<span>${o.any.label||'Any'}</span>`));root.append(g);}
   for(const c of o.cats){
     const ids=c.items.filter(i=>o.items.includes(i));if(!ids.length)continue;
-    const g=h(`<div class="picker__group"><div class="picker__head"><i style="background:${c.color};border-radius:${c.shape==='round'?'50%':c.shape==='diamond'?'2px;transform:rotate(45deg)':'2px'}"></i>${c.name}</div><div class="picker__grid"></div></div>`);
+    const g=h(`<div class="picker__group"><div class="picker__head"><span>${c.name}</span></div><div class="picker__grid"></div></div>`);
     const grid=g.querySelector('.picker__grid');
     ids.forEach(id=>grid.append(mk(id,`<img alt="" src="${o.icon(id)}"><span>${o.name(id)}</span>${o.inputs?`<span class="ins">${o.inputs(id)}</span>`:''}`,o.locked&&o.locked.has(id))));
     root.append(g);

@@ -20,13 +20,19 @@ const ITEMS={
   frame:{name:'Frame',color:'#c9a46a',shape:'hex',value:12},
   battery:{name:'Battery',color:'#9be15d',shape:'hex',value:14},
   drone:{name:'Drone',color:'#ff9ecb',shape:'hex2',value:90},
+  titanOre:{name:'Titanium Ore',color:'#5cc8b4',shape:'rock',value:2},   // Cinder: the fourth world's new resource
+  titan:{name:'Titanium',color:'#a9e6da',shape:'square',value:6},
+  hull:{name:'Hull Plate',color:'#7fa7a0',shape:'hex',value:40},
+  thruster:{name:'Thruster',color:'#ff8a3d',shape:'hex2',value:60},
+  probe:{name:'Probe',color:'#e8e2cf',shape:'star',value:200},
   pack1:{name:'Basic Data',color:'#d4644e',shape:'pack',value:6},
   pack2:{name:'Logic Data',color:'#52a86a',shape:'pack',value:30},
   pack3:{name:'Optic Data',color:'#5a8fc4',shape:'pack',value:90},
+  pack4:{name:'Orbital Data',color:'#c79a4a',shape:'pack',value:260},
 };
 // Rates are chosen so ratios are whole numbers: drill 30/min, plate & wire smelter 60/min (= 2 drills), glass smelter 30/min (= 1 drill).
-const SMELT={ironOre:{out:'plate',time:1.0},copperOre:{out:'wire',time:1.0},quartz:{out:'glass',time:2.0}};
-const SMELT_OF={plate:'ironOre',wire:'copperOre',glass:'quartz'};
+const SMELT={ironOre:{out:'plate',time:1.0},copperOre:{out:'wire',time:1.0},quartz:{out:'glass',time:2.0},titanOre:{out:'titan',time:2.0}};
+const SMELT_OF={plate:'ironOre',wire:'copperOre',glass:'quartz',titan:'titanOre'};
 // 1-2 inputs for parts and mid tiers; only the top tier (drone, robot, Optic Data) takes 3.
 const RECIPES={ // per assembler: gear/circuit/frame 30/min, battery 20, lens/motor/optic 15, drone 10, robot 7.5
   gear:{in:{plate:2},time:2},
@@ -41,11 +47,17 @@ const RECIPES={ // per assembler: gear/circuit/frame 30/min, battery 20, lens/mo
   pack1:{in:{plate:1,wire:1},time:2},
   pack2:{in:{pack1:1,circuit:1},time:4},
   pack3:{in:{pack2:1,lens:1,motor:1},time:6},
+  // Cinder (world 4): titanium. Hull 15/min, thruster 15/min, probe 7.5/min; Orbital Data builds on Optic Data
+  hull:{in:{titan:2,frame:1},time:4},
+  thruster:{in:{motor:1,titan:1},time:4},
+  probe:{in:{thruster:1,hull:1,optic:1},time:8},
+  pack4:{in:{pack3:1,hull:1,thruster:1},time:8},
 };
-const PACKS=['pack1','pack2','pack3'];
-const ALL_RECIPES=Object.keys(RECIPES).filter(k=>!PACKS.includes(k));
-const ORE={iron:'ironOre',copper:'copperOre',quartz:'quartz'};
-const ORE_ITEMS=['ironOre','copperOre','quartz'];
+const PACKS=['pack1','pack2','pack3','pack4'];
+const CINDER_TECH=['titan','hull','thruster','probe','pack4']; // campaign-only: Quick Shift and Long Haul maps have no titanium
+const ALL_RECIPES=Object.keys(RECIPES).filter(k=>!PACKS.includes(k)&&!CINDER_TECH.includes(k));
+const ORE={iron:'ironOre',copper:'copperOre',quartz:'quartz',titan:'titanOre'};
+const ORE_ITEMS=['ironOre','copperOre','quartz','titanOre'];
 const KEYS={belt:'1',miner:'2',smelter:'3',assembler:'4',splitter:'5',tunnel:'6',storage:'7',depot:'8',lab:'9',delete:'X',inspect:'Q'}; // keyboard shortcuts
 // Buildings cost items from the stockpile (refunded in full on removal). Everything delivered to the hub joins the stockpile.
 const BCOST={belt:{ironOre:1},miner:{ironOre:6},smelter:{ironOre:8},assembler:{plate:10,wire:6},splitter:{plate:4},tunnel:{plate:4,wire:2},
@@ -77,6 +89,11 @@ const NEW_PIECE={ // the (i) behind a briefing's "New" card; tools fall back to 
   pack2:'<b>Basic Data + circuit</b>. Second-tier research.',
   pack3:'<b>Logic + lens + motor</b>. Top-tier research.',
   filter:'Tap a splitter, then set an item per side. Others share the <b>Any</b> sides.',
+  titan:'<b>Titanium ore</b> smelts at half speed: one drill per smelter.',
+  hull:'<b>2 titanium + frame</b>. 15 a minute.',
+  thruster:'<b>Motor + titanium</b>. 15 a minute.',
+  probe:'<b>Thruster + hull + optic</b>. Three belts in.',
+  pack4:'<b>Optic Data + hull + thruster</b>. The last research tier.',
 }
 
 // ---------- long haul ----------
@@ -123,9 +140,11 @@ const KT=['belt','miner','smelter','assembler','splitter','tunnel','storage'];  
 const KR=['gear','circuit','frame','lens'];                                               // Kessa IV recipes
 const VR=KR.concat(['motor','battery','optic','pack1','pack2']);                          // + Vara
 const HR=VR.concat(['drone','robot','pack3']);                                            // + Halcyon
+const CR=HR.concat(['hull','thruster','probe','pack4']);                                    // + Cinder
 const THEMES={
   desert:{g1:'#241a18',g2:'#281d1a',grid:'#33241f',rock:'#5a3b32',edge:'#80564a'},
   frost:{g1:'#18222c',g2:'#1b2631',grid:'#223140',rock:'#5d7385',edge:'#8aa3b6'},
+  cinder:{g1:'#1b1615',g2:'#1e1817',grid:'#2b211e',rock:'#2b2221',edge:'#c4592e'}, // basalt with lava-lit edges
 };
 const hubOf=(w,h)=>[Math.floor(w/2)-1,Math.floor(h/2)-1];
 // scale a map drawn at dw×dh up to the world's size; ridges stay solid, patches grow with the area
@@ -146,10 +165,11 @@ function outpost(world,name,brief,map,dw,dh,quota,newp){
     patches:starter.concat(m.patches),ridges:m.ridges||[],rocks:m.rocks||0},newp?{newp}:{});
 }
 const WORLD_DEF=[
-  // pts: outpost nodes on the world map (360×600, first at the bottom); blobs: map-screen terrain colours (null = design tokens)
-  {name:'Kessa IV',w:11,h:16,theme:null,blobs:null,pts:[[76,520],[236,478],[292,392],[152,344],[62,262],[192,214],[296,138],[166,62]],tools:KT,recipes:KR,seed:4242,tag:'Plates to lenses',tech:['plate','wire','glass','gear','circuit','frame','lens'],newTools:['splitter','tunnel','storage']},
-  {name:'Vara',w:13,h:19,theme:THEMES.desert,blobs:['#5a3b32','#80564a','#c8743a','#33241f'],pts:[[284,530],[120,488],[64,398],[206,356],[300,272],[168,206],[60,132],[190,58]],tools:KT.concat(['depot']),recipes:VR,seed:9191,tag:'Motors, batteries, optics',tech:['motor','battery','optic','pack1','pack2'],newTools:['depot']},
-  {name:'Halcyon',w:16,h:24,theme:THEMES.frost,blobs:['#5d7385','#3f5953','#8aa3b6','#223140'],pts:[[180,540],[66,470],[160,404],[296,350],[214,270],[84,214],[150,128],[262,64]],tools:KT.concat(['depot']),recipes:HR,seed:3131,tag:'Drones and robots',tech:['drone','robot','pack3'],newTools:[]},
+  // pts: outpost nodes on the world map (360×600, first at the bottom)
+  {name:'Kessa IV',w:11,h:16,theme:null,pts:[[76,520],[236,478],[292,392],[152,344],[62,262],[192,214],[296,138],[166,62]],tools:KT,recipes:KR,seed:4242,tag:'Plates to lenses',tech:['plate','wire','glass','gear','circuit','frame','lens'],newTools:['splitter','tunnel','storage']},
+  {name:'Vara',w:13,h:19,theme:THEMES.desert,pts:[[284,530],[120,488],[64,398],[206,356],[300,272],[168,206],[60,132],[190,58]],tools:KT.concat(['depot']),recipes:VR,seed:9191,tag:'Motors, batteries, optics',tech:['motor','battery','optic','pack1','pack2'],newTools:['depot']},
+  {name:'Halcyon',w:16,h:24,theme:THEMES.frost,pts:[[180,540],[66,470],[160,404],[296,350],[214,270],[84,214],[150,128],[262,64]],tools:KT.concat(['depot']),recipes:HR,seed:3131,tag:'Drones and robots',tech:['drone','robot','pack3'],newTools:[]},
+  {name:'Cinder',w:18,h:27,theme:THEMES.cinder,pts:[[300,540],[160,500],[60,420],[180,360],[300,290],[200,210],[70,140],[220,60]],tools:KT.concat(['depot']),recipes:CR,seed:7171,tag:'Titanium, hulls, probes',tech:['titan','hull','thruster','probe','pack4'],newTools:[]},
 ];
 const LEVELS=[
   // ---- Kessa IV · the basics: plates to circuits, frames and lenses ----
@@ -179,6 +199,15 @@ const LEVELS=[
   outpost(2,'Labyrinth',"Corridors everywhere. The short way is never open.",{rocks:6,ridges:[[3,0,3,18],[12,5,12,23],[4,4,10,4],[5,19,11,19]],patches:[['iron',0,0,7],['copper',15,23,7],['quartz',0,23,5],['iron',15,0,5],['copper',7,1,4],['quartz',8,22,4]]},16,24,{pack3:20,robot:16,drone:12}),
   outpost(2,'Twin Basins',"Two basins meet at the hub. Feed it from both sides.",{rocks:12,ridges:[[8,0,8,9],[8,16,8,25]],patches:[['iron',1,1,7],['quartz',1,24,7],['copper',3,6,3],['copper',15,1,7],['iron',15,24,7],['quartz',13,19,3]]},17,26,{robot:28,drone:28,pack3:12}),
   outpost(2,'Halcyon Heart',"Crater, river and faults: the whole of Halcyon at once.",{rocks:10,ridges:ring(8.5,12.5,5.2,[Math.PI/2,-Math.PI/2]).concat([[0,18,5,19],[6,19,10,20],[11,18,15,19],[0,3,12,3],[14,3,15,3]]),patches:[['iron',0,0,6],['copper',15,0,6],['quartz',0,23,6],['iron',15,23,6],['copper',7,22,4],['quartz',7,1,4]]},16,24,{robot:44,drone:44,pack3:30}),
+  // ---- Cinder · titanium: hulls, thrusters, probes and Orbital Data (18×27, lava ridges are rock) ----
+  outpost(3,'Ash Field',"Radio from Cinder: titanium seams to the south. It smelts at half speed.",{rocks:30,patches:[['iron',1,1,7],['copper',16,1,7],['titan',1,24,5],['titan',16,24,5],['iron',16,19,5],['copper',1,19,5],['quartz',8,0,4]]},18,27,{titan:60,robot:20,drone:20,motor:30},'titan'),
+  outpost(3,'Hull Yard',"Head office wants hull plates: two titanium on a frame.",{rocks:12,ridges:[[0,6,6,6],[11,6,17,6]],patches:[['iron',1,1,8],['copper',16,1,7],['quartz',1,25,6],['titan',16,25,6],['titan',8,0,4],['iron',16,15,5],['copper',1,16,4]]},18,27,{hull:40,robot:14,drone:16,optic:30},'hull'),
+  outpost(3,'Burn Test',"Foreman: thrusters are a motor and a titanium bar. Test-fire forty.",{rocks:10,ridges:[[0,5,13,5],[4,21,17,21]],patches:[['iron',1,1,7],['copper',16,1,6],['titan',16,8,6],['quartz',1,25,6],['titan',1,8,4],['iron',16,25,5],['copper',8,25,4]]},18,27,{thruster:40,hull:36,drone:24,robot:12},'thruster'),
+  outpost(3,'Lava Tubes',"Two lava flows cross the whole site. Tunnel under them.",{rocks:6,ridges:[[0,6,17,7],[0,19,17,20]],patches:[['titan',1,1,7],['quartz',16,1,6],['iron',8,2,4],['titan',16,25,6],['copper',1,25,6],['iron',2,10,4],['copper',15,16,4]]},18,27,{thruster:50,robot:24,hull:40,battery:30}),
+  outpost(3,'Deep Survey',"Survey wants probes: a thruster, a hull and an optic each. Every seam is thin.",{rocks:20,patches:[['iron',1,1,4],['iron',16,25,4],['iron',2,17,3],['copper',16,1,4],['copper',1,25,4],['copper',15,9,3],['quartz',8,0,4],['quartz',8,26,4],['titan',1,8,4],['titan',16,18,4]]},18,27,{probe:18,pack3:26,drone:24,thruster:30},'probe'),
+  outpost(3,'Caldera',"The hub sits in an old caldera. The titanium is outside the rim.",{rocks:8,ridges:ring(9,13.5,6.6,[0,Math.PI]),patches:[['titan',0,0,7],['titan',17,26,7],['quartz',17,0,6],['iron',0,26,6],['copper',8,0,4],['iron',8,26,4]]},18,27,{probe:24,thruster:40,robot:24,hull:30}),
+  outpost(3,'Orbital Lab',"The labs want Orbital Data: Optic Data with a hull and a thruster.",{rocks:8,ridges:[[4,0,4,9],[13,17,13,26],[5,17,12,17],[5,9,12,9]],patches:[['iron',0,0,7],['copper',17,26,7],['titan',0,26,6],['titan',17,0,6],['quartz',8,1,5],['quartz',8,25,4],['copper',1,13,3],['iron',16,13,3]]},18,27,{pack4:18,probe:20,hull:40,robot:20},'pack4'),
+  outpost(3,'Cinder Gate',"Last gate before the launch site. Everything Cinder makes, all at once.",{rocks:10,ridges:ring(9,13.5,6.6,[Math.PI/2,-Math.PI/2]).concat([[0,3,13,3],[15,3,17,3],[0,23,2,23],[4,23,17,23]]),patches:[['iron',0,0,6],['copper',17,0,6],['titan',0,26,6],['titan',17,26,6],['quartz',8,1,4],['quartz',8,25,4],['iron',1,16,3],['copper',16,10,3]]},18,27,{pack4:24,probe:30,robot:30,drone:30}),
 ];
 const REC_V=4; // records from before the three-world campaign still count as cleared (1 star); new runs are stamped v:4
 // Par = a clean build: one final machine per goal at full speed, every input machine sized by ratio.
@@ -209,7 +238,7 @@ function unlocked(i){return i===0||!!loadCamp()[i-1];}
 // ---------- palette (from design tokens) ----------
 const PAL={};
 (function readPal(){const cs=getComputedStyle(document.documentElement);
-  for(const k of ['world-void','world-ground','world-ground-2','world-grid','world-rock','world-rock-edge','ore-iron','ore-copper','ore-quartz','belt','belt-rail','belt-chev',
+  for(const k of ['world-void','world-ground','world-ground-2','world-grid','world-rock','world-rock-edge','ore-iron','ore-copper','ore-quartz','ore-titan','belt','belt-rail','belt-chev',
     'm-drill','m-drill-edge','m-smelt','m-smelt-edge','m-asm','m-asm-edge','m-split','m-split-edge','m-store','m-store-edge','m-tunnel','hub','fog',
     'accent','accent-2','good','bad','warn','filter','info','text-1','text-2','text-3','surface-1','surface-3','line-2'])PAL[k]=cs.getPropertyValue('--'+k).trim();})();
 const FONT_DISPLAY='"Barlow Semi Condensed",sans-serif',FONT_UI='Barlow,sans-serif',FONT_SIGN='"Saira Stencil One",sans-serif'; // SIGN: painted stencils on the map
@@ -217,11 +246,11 @@ const FONT_DISPLAY='"Barlow Semi Condensed",sans-serif',FONT_UI='Barlow,sans-ser
 // ---------- item categories + icons ----------
 // shape = category, fill = item color, one dark interior detail (see design skill §6)
 const CATS=[
-  {id:'ore',name:'Ores',color:'var(--cat-ore)',shape:'round',items:['ironOre','copperOre','quartz']},
-  {id:'smelt',name:'Smelted',color:'var(--cat-smelt)',shape:'square',items:['plate','wire','glass']},
-  {id:'part',name:'Parts',color:'var(--cat-part)',shape:'hex',items:['gear','circuit','frame','lens','battery']},
-  {id:'adv',name:'Advanced',color:'var(--cat-adv)',shape:'diamond',items:['motor','optic','drone','robot']},
-  {id:'res',name:'Research',color:'var(--info)',shape:'round',items:['pack1','pack2','pack3']},
+  {id:'ore',name:'Ores',color:'var(--cat-ore)',shape:'round',items:['ironOre','copperOre','quartz','titanOre']},
+  {id:'smelt',name:'Smelted',color:'var(--cat-smelt)',shape:'square',items:['plate','wire','glass','titan']},
+  {id:'part',name:'Parts',color:'var(--cat-part)',shape:'hex',items:['gear','circuit','frame','lens','battery','hull']},
+  {id:'adv',name:'Advanced',color:'var(--cat-adv)',shape:'diamond',items:['motor','optic','drone','robot','thruster','probe']},
+  {id:'res',name:'Research',color:'var(--info)',shape:'round',items:['pack1','pack2','pack3','pack4']},
 ];
 const CAT_OF={};for(const c of CATS)for(const i of c.items)CAT_OF[i]=c.id;
 function drawItem(c,t,x,y,r){
@@ -240,7 +269,8 @@ function drawItem(c,t,x,y,r){
   }else if(cat==='ore'){
     path([[-.82,-.18],[-.42,-.82],[.3,-.78],[.86,-.12],[.62,.72],[-.18,.86],[-.86,.42]]);body();
     c.save();path([[-.82,-.18],[-.42,-.82],[.3,-.78],[.86,-.12],[.62,.72],[-.18,.86],[-.86,.42]]);shine();
-    if(t==='quartz'){c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=Math.max(1,r*.12);c.beginPath();c.moveTo(-r*.1,-r*.6);c.lineTo(r*.15,r*.1);c.lineTo(-r*.05,r*.6);c.stroke();}
+    if(t==='titanOre'){c.strokeStyle=ink;c.lineWidth=Math.max(1,r*.12);c.beginPath();c.moveTo(-r*.35,-r*.1);c.lineTo(0,-r*.35);c.lineTo(r*.35,-r*.1);c.lineTo(r*.35,r*.3);c.lineTo(0,r*.5);c.lineTo(-r*.35,r*.3);c.closePath();c.moveTo(0,-r*.35);c.lineTo(0,r*.5);c.stroke();} // faceted crystal
+    else if(t==='quartz'){c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=Math.max(1,r*.12);c.beginPath();c.moveTo(-r*.1,-r*.6);c.lineTo(r*.15,r*.1);c.lineTo(-r*.05,r*.6);c.stroke();}
     else{c.fillStyle=ink;c.beginPath();c.arc(r*.22,r*.18,r*.17,0,7);c.arc(-r*.3,r*.3,r*.11,0,7);c.fill();}
     c.restore();
   }else if(cat==='smelt'){
@@ -248,6 +278,7 @@ function drawItem(c,t,x,y,r){
     c.save();body();c.restore();
     c.fillStyle='rgba(255,255,255,.35)';c.fillRect(-r*.66,-r*.32,r*1.32,r*.16);
     if(t==='wire'){c.strokeStyle=ink;c.lineWidth=Math.max(1,r*.13);for(const k of [-.35,0,.35]){c.beginPath();c.moveTo(k*r,-r*.12);c.lineTo(k*r,r*.42);c.stroke();}}
+    else if(t==='titan'){c.strokeStyle=ink;c.lineWidth=Math.max(1,r*.11);for(const k of [-.4,-.1,.2]){c.beginPath();c.moveTo(k*r,r*.42);c.lineTo((k+.3)*r,-r*.12);c.stroke();}} // brushed bar
     else if(t==='glass'){c.strokeStyle='rgba(255,255,255,.8)';c.lineWidth=Math.max(1,r*.12);c.beginPath();c.moveTo(-r*.3,r*.38);c.lineTo(r*.05,-r*.1);c.stroke();}
     else{c.fillStyle=ink;c.beginPath();c.arc(-r*.45,r*.16,r*.09,0,7);c.arc(r*.45,r*.16,r*.09,0,7);c.fill();}
   }else if(cat==='part'){
@@ -258,12 +289,15 @@ function drawItem(c,t,x,y,r){
     else if(t==='circuit'){c.fillRect(-r*.3,-r*.3,r*.6,r*.6);for(const k of [-.18,.18]){c.beginPath();c.moveTo(-r*.5,k*r);c.lineTo(r*.5,k*r);c.moveTo(k*r,-r*.5);c.lineTo(k*r,r*.5);c.stroke();}}
     else if(t==='frame'){c.strokeRect(-r*.38,-r*.38,r*.76,r*.76);c.beginPath();c.moveTo(-r*.38,-r*.38);c.lineTo(r*.38,r*.38);c.moveTo(r*.38,-r*.38);c.lineTo(-r*.38,r*.38);c.stroke();}
     else if(t==='battery'){c.fillRect(-r*.22,-r*.42,r*.44,r*.8);c.fillRect(-r*.1,-r*.54,r*.2,r*.12);c.fillStyle=it.color;c.fillRect(-r*.04,-r*.26,r*.08,r*.3);c.fillRect(-r*.15,-r*.15,r*.3,r*.08);}
+    else if(t==='hull'){c.strokeRect(-r*.4,-r*.3,r*.8,r*.6);for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){c.beginPath();c.arc(a*r*.26,b*r*.16,r*.07,0,7);c.fill();}} // riveted plate
     else{c.beginPath();c.ellipse(0,0,r*.24,r*.46,0,0,7);c.stroke();}
   }else{
     path([[0,-1],[.95,0],[0,1],[-.95,0]]);body();c.save();path([[0,-1],[.95,0],[0,1],[-.95,0]]);shine();c.restore();
     c.strokeStyle=ink;c.fillStyle=ink;c.lineWidth=Math.max(1,r*.13);
     if(t==='motor'){c.beginPath();c.arc(0,0,r*.36,0,7);c.stroke();for(let k=0;k<3;k++){const a=k*2.094;c.beginPath();c.moveTo(0,0);c.lineTo(Math.cos(a)*r*.36,Math.sin(a)*r*.36);c.stroke();}}
     else if(t==='optic'){c.beginPath();c.moveTo(-r*.45,0);c.quadraticCurveTo(0,-r*.42,r*.45,0);c.quadraticCurveTo(0,r*.42,-r*.45,0);c.stroke();c.beginPath();c.arc(0,0,r*.13,0,7);c.fill();}
+    else if(t==='thruster'){c.beginPath();c.moveTo(-r*.18,-r*.42);c.lineTo(r*.18,-r*.42);c.lineTo(r*.34,r*.12);c.lineTo(-r*.34,r*.12);c.closePath();c.fill();c.beginPath();c.moveTo(-r*.16,r*.24);c.lineTo(0,r*.52);c.lineTo(r*.16,r*.24);c.stroke();} // nozzle and exhaust
+    else if(t==='probe'){c.beginPath();c.arc(-r*.05,r*.05,r*.32,Math.PI*.9,Math.PI*1.9);c.closePath();c.fill();c.beginPath();c.moveTo(-r*.05,r*.05);c.lineTo(r*.38,-r*.38);c.stroke();c.beginPath();c.arc(r*.38,-r*.38,r*.08,0,7);c.fill();} // survey dish
     else if(t==='drone'){c.beginPath();c.moveTo(-r*.34,-r*.34);c.lineTo(r*.34,r*.34);c.moveTo(r*.34,-r*.34);c.lineTo(-r*.34,r*.34);c.stroke();for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){c.beginPath();c.arc(a*r*.34,b*r*.34,r*.13,0,7);c.fill();}}
     else{c.beginPath();c.moveTo(-r*.4,r*.4);c.lineTo(-r*.05,-r*.05);c.lineTo(r*.3,-r*.05);c.moveTo(r*.3,-r*.05);c.lineTo(r*.42,-r*.3);c.moveTo(r*.3,-r*.05);c.lineTo(r*.42,r*.2);c.stroke();c.beginPath();c.arc(-r*.05,-r*.05,r*.1,0,7);c.fill();} // robot: jointed arm with a gripper
   }
@@ -381,7 +415,7 @@ function newShift(o){
   if(o){W=o.W;H=o.H;}else if(isPortrait()){W=12;H=18;}else{W=24;H=15;}
   HX=Math.floor(W/2)-1;HY=Math.floor(H/2)-1;
   const seed=o?o.seed:(Math.random()*1e9)|0;R=rng(seed);
-  S=baseState();S.mode='shift';S.seed=seed;S.grid=genShiftMap();S.tools=BUILD.filter(t=>t!=='depot').concat(['delete','inspect']);S.recipes=ALL_RECIPES.concat(PACKS);
+  S=baseState();S.mode='shift';S.seed=seed;S.grid=genShiftMap();S.tools=BUILD.filter(t=>t!=='depot').concat(['delete','inspect']);S.recipes=ALL_RECIPES.concat(PACKS.filter(k=>!CINDER_TECH.includes(k)));
   addOrder('plate',10,120);S.introduced.add('plate');
   finishSetup();
 }
@@ -1014,6 +1048,7 @@ function buildTools(){
   const list=S.mode==='lh'?BUILD:BUILD.filter(id=>S.tools.includes(id)); // long haul shows locked tools too
   list.forEach(id=>sc.append(slot(id)));
   dock.append(sc,UI.h('<span class="dock__sep"></span>'),slot('delete'));
+  const more=()=>sc.classList.toggle('has-more',sc.scrollLeft+sc.clientWidth<sc.scrollWidth-4);sc.onscroll=more;requestAnimationFrame(more);
 }
 function setTool(t){
   if(!(t==='inspect'||t==='delete'||S.tools.includes(t)))t='inspect';
@@ -1279,7 +1314,7 @@ function plannerPanel(){
 function stockHTML(){
   const cell=k=>`<div class="cell cell--static"><img alt="" src="${ICON[k]}"><span>${ITEMS[k].name}</span><b class="cell__n">${fmtN(S.stock[k]||0)}</b></div>`;
   return CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
-    return `<div class="picker__group"><div class="picker__head"><i style="background:${c.color};border-radius:${c.shape==='round'?'50%':'2px'}"></i>${c.name}</div><div class="picker__grid">${ids.map(cell).join('')}</div></div>`;}).join('')
+    return `<div class="picker__group"><div class="picker__head"><span>${c.name}</span></div><div class="picker__grid">${ids.map(cell).join('')}</div></div>`;}).join('')
     +`<div class="section-label">Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
 }
 function openBook(){
@@ -1315,7 +1350,7 @@ function openGoals(){
   let rows=[];
   if(S.mode==='camp'){const L=LEVELS[S.level];title=L.name;sub=`Outpost ${S.level+1}`;
     body.append(UI.h(`<div class="quote">${G('radio')}<span>${L.brief}</span></div>`));
-    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}${bar(o.got/o.qty,o.got>=o.qty?'bar--good':'')}`,`${o.got}/${o.qty}`,o.qty/(L.par.time/60),`For ${G('star','glyph glyph--sm glyph--inline')} ${L.par.time}s`));
+    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}${bar(o.got/o.qty,o.got>=o.qty?'bar--good':'')}`,`${o.got}/${o.qty}`,o.qty/(L.par.time/60),`3-star pace, ${L.par.time} s`));
   }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()}<span class="meta">${G('clock','glyph glyph--sm glyph--inline')} ${fmtT(S.nextOrder)}</span>`;
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
   }else{title='Kessa Station';const m=MILESTONES[S.ms];sub=`Milestone ${Math.min(S.ms+1,MILESTONES.length)} of ${MILESTONES.length}`;
@@ -1362,7 +1397,7 @@ function updateHud(){
     h+=S.contracts.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small><small class="meta">${fmtT(o.left)}</small>`,o.got/o.qty,o.left<30?'is-urgent':'')).join('');
   }
   const g=$('goals');
-  if(g._h!==h){g._h=h;g.innerHTML=h;g.querySelectorAll('button').forEach(b=>b.onclick=openGoals);}
+  if(g._h!==h){g._h=h;g.innerHTML=h;g.querySelectorAll('button').forEach(b=>b.onclick=openGoals);g.classList.remove('is-compact');if(g.scrollWidth>g.clientWidth+1)g.classList.add('is-compact');}
 }
 function updateUI(){
   if(!S)return;
@@ -1403,8 +1438,8 @@ function claimPlot(x,y){
   const cost=plotCost(),cnt={iron:0,copper:0,quartz:0,rock:0};
   for(let yy=b*LH.P;yy<(b+1)*LH.P;yy++)for(let xx=a*LH.P;xx<(a+1)*LH.P;xx++){const t=S.grid[yy][xx].t;if(t in cnt)cnt[t]++;}
   const was=S.paused;S.paused=true;updateUI();
-  const tile={iron:ITEMS.ironOre.color,copper:ITEMS.copperOre.color,quartz:ITEMS.quartz.color,rock:'#56605b'},cells=[];
-  for(let yy=b*LH.P;yy<(b+1)*LH.P;yy++)for(let xx=a*LH.P;xx<(a+1)*LH.P;xx++)cells.push(`<i style="background:${tile[S.grid[yy][xx].t]||PAL['surface-3']}"></i>`);
+  const tile={iron:PAL['ore-iron'],copper:PAL['ore-copper'],quartz:PAL['ore-quartz'],rock:'#4a524e'},cells=[];
+  for(let yy=b*LH.P;yy<(b+1)*LH.P;yy++)for(let xx=a*LH.P;xx<(a+1)*LH.P;xx++){const t=S.grid[yy][xx].t;cells.push(`<i style="background:${tile[t]||PAL['surface-3']};color:${ORE[t]?ITEMS[ORE[t]].color:'transparent'}"${ORE[t]?' data-o':''}></i>`);}
   const line=(art,label,n)=>n?`<div class="receipt__row">${art}<span>${label}</span><b>${n}</b></div>`:'';
   UI.modal({title:'Claim plot',sub:`6 × 6 tiles, plot ${a+1}, ${b+1}`,body:`<div style="display:flex;gap:var(--s4);align-items:center"><div class="plotmap">${cells.join('')}</div>
     <div class="receipt" style="flex:1">${line(itemImg('ironOre','ic16'),'Iron',cnt.iron)}${line(itemImg('copperOre','ic16'),'Copper',cnt.copper)}${line(itemImg('quartz','ic16'),'Quartz',cnt.quartz)}${line(G('rock'),'Rock',cnt.rock)}${cnt.iron+cnt.copper+cnt.quartz+cnt.rock?'':'<div class="receipt__row"><span>Open ground</span></div>'}</div></div>
@@ -1638,8 +1673,8 @@ function showMenu(){
       <button class="mode" id="mLong"><span class="mode__art">${G('station')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button>
       <div class="menu-foot">
         ${S&&S.started?`<button class="btn btn--secondary" id="mBack">${G('play')}<span>Resume</span></button>`:''}
-        <button class="icon-btn icon-btn--lg icon-btn--solid" id="mHelp" aria-label="Operator manual">${G('manual')}</button>
-        <button class="icon-btn icon-btn--lg icon-btn--solid" id="mSet" aria-label="Settings">${G('panel')}</button>
+        <button class="key" id="mHelp">${G('manual')}<span>Manual</span></button>
+        <button class="key" id="mSet">${G('panel')}<span>Settings</span></button>
       </div>
     </div></div>`);
   showScreen(el);runStrip(el.querySelector('.line-strip'));
@@ -1687,13 +1722,15 @@ function routePath(pts){let d=`M${pts[0][0]},${pts[0][1]}`;
 // world map as a survey sheet: grid paper, hatched ore deposits, contour lines, a north arrow
 function mapTerrain(w){
   const g=rng(WORLDS[w||0].seed),cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue('--'+n).trim();
-  const cols=WORLDS[w].blobs||[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('line-2')];
-  const hatch=['#8f9cab','#c8743a','#d8ccff','#7d8a84'],line=v('line');
+  const cols=[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('ore-titan')]; // deposits in the canvas ore colours
+  const hatch=['#8f9cab','#c8743a','#d8ccff','#5cc8b4'],line=v('line');
   let h=`<defs>${cols.map((c,k)=>`<pattern id="ht${w}${k}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${35+k*25})"><rect width="7" height="7" fill="${c}" opacity=".35"/><path d="M0 0V7" stroke="${hatch[k]}" stroke-width="1.4" opacity=".3"/></pattern>`).join('')}</defs>`;
   for(let x=0;x<=360;x+=30)h+=`<path d="M${x} 0V600" stroke="${line}" stroke-width="1" opacity=".55"/>`;
   for(let y=0;y<=600;y+=30)h+=`<path d="M0 ${y}H360" stroke="${line}" stroke-width="1" opacity=".55"/>`;
   const blob=(cx,cy,r,n)=>{let d='';for(let k=0;k<=n;k++){const a=k/n*Math.PI*2,rr=r*(.75+g()*.5);d+=(k?'L':'M')+(cx+Math.cos(a)*rr).toFixed(1)+','+(cy+Math.sin(a)*rr*.8).toFixed(1);}return d+'Z';};
-  for(let i=0;i<10;i++){const x=g()*360,y=g()*600;h+=`<path d="${blob(x,y,14+g()*22,9)}" fill="url(#ht${w}${i%4})" stroke="${cols[i%4]}" stroke-width="1" opacity=".8"/>`;}
+  const W0=WORLDS[w],oreK={ironOre:0,copperOre:1,quartz:2,titanOre:3},rawOf=(it,out)=>{if(oreK[it]!=null)out.add(it);else if(SMELT_OF[it])out.add(SMELT_OF[it]);else for(const k in RECIPES[it].in)rawOf(k,out);return out;};
+  LEVELS.slice(W0.from,W0.to).forEach((L,j)=>{const [px,py]=W0.pts[j],ores=[...Object.keys(L.quota).reduce((o,q)=>rawOf(q,o),new Set())].slice(-2);
+    ores.forEach((o,k)=>{const a=g()*Math.PI*2,d=38+k*14;h+=`<path d="${blob(px+Math.cos(a)*d,py+Math.sin(a)*d*.8,12+g()*8,9)}" fill="url(#ht${w}${oreK[o]})" stroke="${cols[oreK[o]]}" stroke-width="1" opacity=".85"/>`;});});
   for(const [cx,cy] of [[300,500],[60,150],[300,280],[100,420]])for(let k=1;k<=3;k++){g();h+=`<path d="${blob(cx,cy,k*18,14)}" fill="none" stroke="${v('line-2')}" stroke-width="1" opacity=".7"/>`;}
   h+=`<g transform="translate(332 572)" fill="none" stroke="${v('text-3')}" stroke-width="1.5"><path d="M0 -14L5 4L0 0L-5 4Z" fill="${v('text-3')}"/><text y="16" text-anchor="middle" font-size="10" font-weight="700" stroke="none" fill="${v('text-3')}">N</text></g>`;
   return h;
@@ -1739,8 +1776,8 @@ function showLevels(w){
   if(w>0&&unlocked(W0.from)){let seen=[];try{seen=JSON.parse(localStorage.getItem('throughput-worlds')||'[]');}catch(e){}
     if(!seen.includes(w)){seen.push(w);try{localStorage.setItem('throughput-worlds',JSON.stringify(seen));}catch(e){}
       setTimeout(()=>UI.modal({title:W0.name,sub:W0.tag,
-        body:`<div class="section-label" style="justify-content:center">New tech</div><div class="kv" style="justify-content:center">${W0.tech.map(k=>`<span class="chip chip--ghost">${itemImg(k)}${ITEMS[k].name}</span>`).join('')}${W0.newTools.map(t=>`<span class="chip chip--ghost"><img alt="" src="${toolIcon(t)}">${NAME[t]}</span>`).join('')}</div>
-          <div class="rows" style="margin-top:var(--s3)"><div class="row" style="cursor:default">${G('move')}<span class="row__label">${W0.w} × ${W0.h} maps<small>Drag to pan, pinch to zoom</small></span></div></div>`,
+        body:`<div class="section-label">Arriving on this world</div><div class="manifest">${W0.tech.map(k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span></div>`).join('')}${W0.newTools.map(t=>`<div><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span></div>`).join('')}</div>
+          <div class="fine">${G('move')}<span>Sites are ${W0.w} by ${W0.h} tiles. Drag to pan, pinch to zoom.</span></div>`,
         actions:[{label:'Survey',kind:'primary',icon:'map'}]}),350);}}
   el.querySelector('#lBack').onclick=()=>{UI.sound('tick');showMenu();};
   el.querySelectorAll('.onode:not(.locked)').forEach(g=>{const go=()=>{UI.sound('tick');showBrief(+g.dataset.i);};g.addEventListener('click',go);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});});
@@ -1750,12 +1787,13 @@ function showBrief(i){
   const np=L.newp?(()=>{const n=L.newp,t=n==='filter'?'splitter':n;
     const art=ITEMS[n]?ICON[n]:toolIcon(t),label=n==='filter'?'Splitter filters':ITEMS[n]?ITEMS[n].name:NAME[t];
     return `<div class="newpiece"><img alt="" src="${art}"><b><small>New on this job</small>${label}</b>${UI.infoBtn(NEW_PIECE[n]||TOOL_INFO[t])}</div>`;})():'';
-  const body=`<div class="quote">${G('radio')}<span>${L.brief}</span></div>
-    <div class="section-label">Ship to hub</div>
-    <div class="order">${Object.entries(L.quota).map(([k,n])=>`<div class="order__line">${itemImg(k)}<span>${ITEMS[k].name}</span><b>${n}</b></div>`).join('')}</div>
-    <div class="section-label">For stars</div>
-    ${parLines(L,rec)}
-    <div class="fine">${G('pick')}<span>Dig the first ore by hand. No clock limit.</span></div>${np}`;
+  const tol=(k,glyph,label,par,fmt)=>{const best=rec&&rec[k]!=null?rec[k]:null,hit=best!=null&&best<=par;
+    return `<span class="${hit?'is-hit':''}">${G(hit?'check':'star','glyph')}${label} ${fmt(par)}${best!=null?` <small>best ${fmt(best)}</small>`:''}</span>`;};
+  const body=`<div class="quote">${G('radio')}<span>${L.brief}</span></div>${np}
+    <div class="slip"><div class="slip__head"><span class="slip__no">No. ${String(i+1).padStart(2,'0')}</span><span>Ship to hub</span></div>
+      ${Object.entries(L.quota).map(([k,n])=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b class="slip__qty">${n}</b></div>`).join('')}
+      <div class="slip__tol">${tol('t','clock','Time within',L.par.time,v=>v===L.par.time?v+' s':fmtS(v))}${tol('c','nut','Parts within',L.par.cost,v=>String(v))}</div></div>
+    <div class="fine">${G('pick')}<span>Dig the first ore by hand. No clock limit.</span></div>`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
   const sh=UI.sheet({title:L.name,sub:`Outpost ${i+1}<span class="meta">${UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars stars--sm"')}</span>`,iconSrc:ICON[item],
     info:'The clock runs only while playing. Build while paused, then press play.',body,foot});
@@ -1769,7 +1807,7 @@ function levelWin(){
   const runStars=starsFor(i,{t,c}),next=i+1<LEVELS.length;
   UI.sound('win');
   const line=(glyph,label,par,now,best,fmt)=>{const hit=now<=par;
-    return `<div class="receipt__row${hit?' is-hit':''}">${G(hit?'check':glyph)}<span>${label}<small class="meta">par ${fmt(par)}</small></span>${best?'<small>best</small>':''}<b>${fmt(now)}</b></div>`;};
+    return `<div class="receipt__row${hit?' is-hit':''}">${G(hit?'check':glyph)}<span>${label}<small class="meta">par ${fmt(par)}</small></span>${best?'<span class="badge-best">Best</span>':''}<b>${fmt(now)}</b></div>`;};
   UI.modal({title:L.name,sub:`Outpost ${i+1}`,stamp:{text:'Online'},
     body:`<div>${UI.stars(runStars,{lg:true,animate:true})}</div>
       <div class="receipt">${line('clock','Time',L.par.time,t,prev&&prev.t!=null&&t<prev.t,v=>v===L.par.time?v+'s':fmtS(v))}${line('nut','Parts used',L.par.cost,c,prev&&prev.c!=null&&c<prev.c,v=>String(v))}</div>`,
@@ -1778,8 +1816,8 @@ function levelWin(){
 function gameOver(){
   S.over=true;clearRun();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   const rec=S.completed>b&&S.completed>0;
-  UI.modal({title:'Shift over',sub:`Three orders missed at ${fmtT(S.time)}`,stamp:{text:'Clocked out',tone:'bad'},
-    body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'timecard')}<span>Orders shipped<small class="meta">${rec?'new best':`best ${b}`}</small></span><b>${S.completed}</b></div>
+  UI.modal({title:'Shift over',sub:`Third miss at ${fmtT(S.time)}`,stamp:{text:'Clocked out',tone:'bad'},
+    body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'timecard')}<span>Orders shipped${rec?' <span class="badge-best">Best</span>':`<small class="meta">best ${b}</small>`}</span><b>${S.completed}</b></div>
       <div class="receipt__row">${G('crate')}<span>Items delivered</span><b>${fmtN(S.earned)}</b></div></div>`,
     actions:[{label:'Menu',kind:'secondary',icon:'home',onClick:showMenu},{label:'New shift',kind:'primary',icon:'reset',onClick:()=>startGame(newShift,false)}]});
 }
@@ -1812,7 +1850,7 @@ function showHelp(back){
     ${spec('assembler',io([['plate',2]]),io([['gear',1]]),'One recipe each')}
     ${spec('lab',io([['pack1',1]]),G('flask','glyph glyph--sm'),'Packs into research')}</div>
     <div class="section-label">Moving things</div><div>
-    ${mover('belt','Drag a line; 2 items a tile')}${mover('splitter','Shares; filter per side')}${mover('tunnel','Under rock, 4 tiles')}${mover('storage','Holds 60 items')}</div>
+    ${mover('belt','Drag to lay a line. Two items per tile.')}${mover('splitter','Shares items out. Filter each side.')}${mover('tunnel','Runs under rock, up to 4 tiles.')}${mover('storage','Holds 60 items for later.')}</div>
     <div class="section-label">Hands</div>
     <dl class="legend">
       <dt>${G('pick')}Hold ore</dt><dd>Dig by hand, one ore per half second</dd>
