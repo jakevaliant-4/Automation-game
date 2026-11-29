@@ -26,18 +26,19 @@ const ITEMS={
 // Rates are chosen so ratios are whole numbers: drill 30/min, plate & wire smelter 60/min (= 2 drills), glass smelter 30/min (= 1 drill).
 const SMELT={ironOre:{out:'plate',time:1.0},copperOre:{out:'wire',time:1.0},quartz:{out:'glass',time:2.0}};
 const SMELT_OF={plate:'ironOre',wire:'copperOre',glass:'quartz'};
+// 1-2 inputs for parts and mid tiers; only the top tier (drone, robot, Optic Data) takes 3.
 const RECIPES={ // per assembler: gear/circuit/frame 30/min, battery 20, lens/motor/optic 15, drone 10, robot 7.5
   gear:{in:{plate:2},time:2},
   circuit:{in:{plate:1,wire:2},time:2},
   lens:{in:{glass:2,wire:1},time:4},
   frame:{in:{plate:2,gear:1},time:2},
-  battery:{in:{plate:1,wire:1,glass:1},time:3},
-  motor:{in:{gear:1,circuit:1,plate:1},time:4},
+  battery:{in:{wire:1,glass:1},time:3},
+  motor:{in:{gear:1,circuit:1},time:4},
   optic:{in:{lens:1,circuit:1},time:4},
   drone:{in:{motor:1,battery:1,frame:1},time:6},
   robot:{in:{motor:1,optic:1,frame:1},time:8},
   pack1:{in:{plate:1,wire:1},time:2},
-  pack2:{in:{pack1:1,circuit:1,gear:1},time:4},
+  pack2:{in:{pack1:1,circuit:1},time:4},
   pack3:{in:{pack2:1,lens:1,motor:1},time:6},
 };
 const PACKS=['pack1','pack2','pack3'];
@@ -84,7 +85,7 @@ const NEW_PIECE={ // shown behind (i) in briefings
   move:'Hold a building, then drag to <b>move</b> it.',
   stock:'Every building costs items. Every delivery <b>refills</b> the stockpile.',
   pack1:'<b>Plate + wire</b> in an assembler. Feeds labs.',
-  pack2:'<b>Basic + circuit + gear</b>. Three inputs: feed three sides.',
+  pack2:'<b>Basic Data + circuit</b>. Second-tier research.',
   pack3:'<b>Logic + lens + motor</b>. Top-tier research.',
   drone:'<b>Motor + battery + frame</b>. Three belts in.',
   depot:'Takes deliveries like the hub. Put it <b>next to the ore</b>.',
@@ -104,10 +105,10 @@ const UPKEEP={miner:1,smelter:2,assembler:4,splitter:.5,tunnel:.5,sorter:.5,depo
 const RESEARCH=[
   {id:'splitter',name:'Splitters',desc:'Share and filter belts',cost:{pack1:10},req:[],tier:0,col:0},
   {id:'quartz',name:'Quartz smelting',desc:'Quartz → glass',cost:{pack1:10},req:[],tier:0,col:1},
-  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire · unlocks Logic Data (Basic + circuit + gear)',cost:{pack1:15},req:[],tier:0,col:2},
+  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire · unlocks Logic Data (Basic + circuit)',cost:{pack1:15},req:[],tier:0,col:2},
   {id:'tunnel',name:'Tunnels',desc:'Pass under anything',cost:{pack1:20},req:['splitter'],tier:1,col:0},
-  {id:'lens',name:'Lenses & batteries',desc:'Lens: 2 glass + wire · Battery: plate + wire + glass',cost:{pack1:20,pack2:10},req:['quartz','circuit'],tier:1,col:1},
-  {id:'motor',name:'Motors',desc:'Gear + circuit + plate',cost:{pack1:20,pack2:10},req:['circuit'],tier:1,col:2},
+  {id:'lens',name:'Lenses & batteries',desc:'Lens: 2 glass + wire · Battery: wire + glass',cost:{pack1:20,pack2:10},req:['quartz','circuit'],tier:1,col:1},
+  {id:'motor',name:'Motors',desc:'Gear + circuit',cost:{pack1:20,pack2:10},req:['circuit'],tier:1,col:2},
   {id:'storage',name:'Storage bins',desc:'Buffer 60 items',cost:{pack1:25},req:['tunnel'],tier:2,col:0},
   {id:'optic',name:'Optic arrays',desc:'Lens + circuit · unlocks Optic Data (Logic + lens + motor)',cost:{pack2:20,pack3:5},req:['lens','motor'],tier:2,col:1.5},
   {id:'depot',name:'Depots',desc:'Deliver from anywhere',cost:{pack1:40},req:['storage'],tier:3,col:0},
@@ -150,19 +151,19 @@ const LEVELS=[
   {name:'Gear Works',w:11,h:16,hub:[4,7],
    brief:'Gears eat two plates each. Feed them well.',
    patches:[['iron',1,2,6],['iron',9,13,5],['copper',9,2,4],['quartz',1,14,3]],rocks:9,ridges:[],
-   quota:{gear:16},stock:{},tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear'],par:{time:40,cost:48},limit:360,newp:'assembler'},
+   quota:{frame:8},stock:{},tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear','frame'],par:{time:40,cost:48},limit:360,newp:'assembler'},
   {name:'Under the Ridge',w:11,h:16,hub:[4,7],
    brief:'Ridges split the map. Tunnel under them.',
    patches:[['iron',2,1,5],['copper',8,1,5],['copper',2,14,4],['iron',8,14,4],['iron',1,6,3],['copper',9,9,3]],rocks:3,ridges:[[0,4,10,4],[0,12,10,12]],
-   quota:{circuit:12},stock:{},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit'],par:{time:38,cost:70},limit:360,newp:'tunnel'},
+   quota:{circuit:12,gear:8},stock:{},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit'],par:{time:38,cost:70},limit:360,newp:'tunnel'},
   {name:'Glassworks',w:11,h:16,hub:[4,7],
    brief:'Lenses need glass. Quartz smelts slowly.',
    patches:[['quartz',2,13,5],['copper',9,13,4],['iron',1,2,5],['quartz',9,2,4]],rocks:10,ridges:[],
-   quota:{lens:10,glass:10},stock:{},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens'],par:{time:36,cost:68},limit:360},
+   quota:{lens:10,battery:6},stock:{},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens','battery'],par:{time:36,cost:68},limit:360},
   {name:'Sorting Line',w:11,h:16,hub:[4,11],
    brief:'One narrow pass. Mix, then sort with filters.',
    patches:[['iron',2,1,6],['copper',8,1,6]],rocks:0,ridges:[[0,3,4,3],[6,3,10,3],[0,4,4,4],[6,4,10,4],[0,5,4,5],[6,5,10,5],[0,6,4,6],[6,6,10,6],[0,7,4,7],[6,7,10,7]],
-   quota:{motor:8},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor'],par:{time:53,cost:145},limit:420,newp:'filter'},
+   quota:{motor:8,circuit:6},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','frame'],par:{time:53,cost:145},limit:420,newp:'filter'},
   {name:'Clear Sight',w:11,h:16,hub:[4,7],
    brief:'Motors and optics share circuits. Plan one line.',
    patches:[['iron',1,2,6],['copper',9,2,5],['quartz',1,13,5],['copper',9,13,5],['iron',5,15,3]],rocks:10,ridges:[],
@@ -170,40 +171,40 @@ const LEVELS=[
   {name:'Kessa Prime',w:11,h:16,hub:[4,7],
    brief:'Robots. Find the slowest line and fix it.',
    patches:[['iron',1,1,6],['iron',9,14,5],['copper',9,1,6],['copper',1,14,5],['quartz',1,7,4],['quartz',9,8,4]],rocks:8,ridges:[],
-   quota:{robot:5},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:88,cost:375},limit:600},
+   quota:{robot:5,battery:6},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:88,cost:375},limit:600},
   // ---- Vara: picks up where Kessa Prime left off; every outpost needs advanced parts plus a twist ----
   {world:1,name:'Far Field',w:11,h:16,hub:[4,7],
    brief:'Ore at the edges. Depots save belts.',
    patches:[['iron',1,0,6],['copper',9,0,5],['iron',9,15,6],['copper',1,15,4]],rocks:16,ridges:[],
-   quota:{motor:14},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','motor'],par:{time:85,cost:210},limit:540,newp:'depot'},
+   quota:{motor:12,frame:6,gear:6},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','motor','frame'],par:{time:85,cost:210},limit:540,newp:'depot'},
   {world:1,name:'Logic Grid',w:11,h:16,hub:[4,7],
    brief:'Packs and motors want the same circuits.',
    patches:[['iron',1,2,6],['copper',9,2,5],['iron',9,13,5],['copper',1,13,5]],rocks:10,ridges:[],
-   quota:{pack2:10,motor:6},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','pack1','pack2'],par:{time:95,cost:250},limit:600,newp:'pack2'},
+   quota:{pack2:10,motor:6,frame:4},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','frame','pack1','pack2'],par:{time:95,cost:250},limit:600,newp:'pack2'},
   {world:1,name:'Cold Glass',w:11,h:16,hub:[4,7],
    brief:'Two tiny quartz seams, far apart.',
    patches:[['quartz',0,0,3],['quartz',10,15,3],['copper',9,1,5],['iron',1,14,5],['copper',1,8,3]],rocks:12,ridges:[],
-   quota:{optic:12},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','lens','optic'],par:{time:95,cost:270},limit:600},
+   quota:{optic:10,battery:6,frame:4},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','lens','optic','battery','frame'],par:{time:95,cost:270},limit:600},
   {world:1,name:'The Canyon',w:11,h:16,hub:[4,7],
    brief:'Batteries need all three. Tunnel out for them.',
    patches:[['quartz',1,1,5],['copper',9,1,5],['iron',5,1,3],['iron',1,14,5],['copper',9,14,4],['quartz',5,14,3],['iron',1,7,3],['copper',9,8,3]],rocks:4,ridges:[[0,3,10,4],[0,11,10,12]],
-   quota:{battery:24,motor:6},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','battery'],par:{time:105,cost:400},limit:660},
+   quota:{battery:16,motor:8,lens:6,frame:4},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','lens','battery','frame'],par:{time:105,cost:400},limit:660},
   {world:1,name:'Thin Seams',w:11,h:16,hub:[4,7],
    brief:'Drones, from small patches. Spread out.',
    patches:[['iron',1,1,3],['iron',9,14,3],['iron',1,12,3],['copper',9,1,3],['copper',5,15,3],['copper',8,4,3],['quartz',1,5,3],['quartz',9,10,3]],rocks:14,ridges:[],
-   quota:{drone:6},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:ALL_RECIPES.filter(k=>k!=='robot'),par:{time:115,cost:430},limit:720,newp:'drone'},
+   quota:{drone:6,optic:4},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:ALL_RECIPES.filter(k=>k!=='robot'),par:{time:115,cost:430},limit:720,newp:'drone'},
   {world:1,name:'Three Tiers',w:11,h:16,hub:[4,7],
    brief:'Each pack eats the one before it.',
    patches:[['iron',1,1,6],['copper',9,1,6],['quartz',1,14,5],['iron',9,14,5],['copper',5,15,3]],rocks:8,ridges:[],
-   quota:{pack3:6},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:120,cost:470},limit:720,newp:'pack3'},
+   quota:{pack3:6,battery:8,frame:6},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:120,cost:470},limit:720,newp:'pack3'},
   {world:1,name:'Split World',w:11,h:16,hub:[4,7],
    brief:'Copper east, quartz west. Cross the wall.',
    patches:[['iron',1,1,5],['quartz',1,14,5],['quartz',2,5,3],['copper',9,1,6],['copper',9,14,5],['iron',9,11,3]],rocks:6,ridges:[[5,0,5,5],[5,11,5,15]],
-   quota:{robot:8},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:120,cost:500},limit:780},
+   quota:{robot:8,drone:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:120,cost:500},limit:780},
   {world:1,name:'Vara Core',w:11,h:16,hub:[4,7],
    brief:'Robots, drones, top packs. Narrow gates.',
    patches:[['iron',1,1,5],['copper',9,1,5],['quartz',5,1,3],['iron',9,14,5],['copper',1,14,5],['quartz',5,14,3]],rocks:8,ridges:[[0,4,3,4],[7,4,10,4],[0,11,3,11],[7,11,10,11]],
-   quota:{robot:5,drone:5,pack3:3},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:140,cost:600},limit:900},
+   quota:{robot:6,drone:6,pack3:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:140,cost:600},limit:900},
 ];
 // Par = a clean build: one final machine per goal at full speed, every input machine sized by ratio.
 function parFor(L){
@@ -215,7 +216,7 @@ function parFor(L){
   let cost=0,machines=0;
   for(const [it,r] of Object.entries(rate)){const m=Math.ceil(r/base(it)-1e-6),t=ORE_ITEMS.includes(it)?'miner':SMELT_OF[it]?'smelter':'assembler';cost+=m*costN(t);machines+=m;}
   cost+=machines*3; // belts
-  const time=Math.round((10+dmax*5+tmax+machines*1.2)/5)*5; // dig + fill the chain + produce + time spent building
+  L._m=machines;const time=Math.round((10+dmax*5+tmax+machines*1.2)/5)*5; // dig + fill the chain + produce + time spent building
   return {time,cost:Math.round(cost/5)*5};
 }
 for(const L of LEVELS){L.par=parFor(L);L.limit=Math.max(300,Math.ceil(L.par.time*3.5/60)*60);}
@@ -1944,7 +1945,7 @@ function frame(now){
 newShift();
 {const hd=window.claude&&window.claude.hot&&window.claude.hot.data;const run=(hd&&hd.run)||readLocal('throughput-run');
  if(!(run&&bootRun(run)))showMenu();}
-window.__T={get S(){return S},beltCurve,handStep,get drag(){return drag},set drag(v){drag=v},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,startUpgrade,deliver,canAfford,missing,BCOST,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
+window.__T={get S(){return S},RECIPES,beltCurve,handStep,get drag(){return drag},set drag(v){drag=v},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,startUpgrade,deliver,canAfford,missing,BCOST,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
   setRecipe:r=>recipe=r,setFilter:f=>splitTpl=f,setTool,showLevels,showBrief,levelWin,levelFail,gameOver,showPauseMenu,showHelp,openBook,openGoals,openSplitEditor,openRecipePicker,showMenu,startGame,selectAt:(x,y)=>selectAt({x,y}),
   get sel(){return sel}};
 requestAnimationFrame(frame);
