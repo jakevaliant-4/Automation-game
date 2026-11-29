@@ -137,5 +137,6 @@ Files:
 - 1-2 inputs for parts and mid tiers; only the top tier (drone, robot, Optic Data) takes 3. An assembler takes from all three non-output sides, or from one mixed belt.
 - Outpost goals are shaped so the clean build's machine count climbs: 3 → 37 across the 16 outposts (print with parFor's L._m).
 - Machine details show output/min and a feed line per input: rate/min ← machine × count (`feedHTML`).
-- Outpost pars come from `parFor(L)` (one final machine per goal, inputs sized by ratio), never hand-typed.
+- Outpost pars come from `parFor(L)`, never hand-typed: enough final machines to make each goal in ~2.5 min, inputs sized by ratio; time = dig + chain fill + production + 15 s per machine (calibrated on real phone runs); parts = 75% of the clean estimate.
+- Worlds: Kessa IV (11×16), Vara (11×16), Halcyon (13×19 → 18×28, `big:true` → Long Haul camera with pan/pinch, themed ground/rock colors via `L.theme`, starter iron + copper seam beside every hub).
 - Belts fed only from one side draw as a quarter curve (`beltCurve`), and items follow the arc.

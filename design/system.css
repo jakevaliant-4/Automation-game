@@ -520,3 +520,5 @@ button.goal:active{transform:scale(.96)}
 .ctx.ctx--anchor::after{content:"";position:absolute;left:var(--ax,50%);bottom:-6px;width:12px;height:12px;margin-left:-6px;background:var(--glass);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .ctx.ctx--anchor.ctx--below::after{bottom:auto;top:-6px;transform:rotate(225deg)}
 .tool{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.world-tabs .seg__btn{white-space:nowrap;font-size:var(--fs-label);padding-inline:var(--s1)}
+.world-tabs .seg__btn small{font-size:11px;margin-left:3px}

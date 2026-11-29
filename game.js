@@ -83,6 +83,7 @@ const UPG=[
 function upgCostAt(lv){const c={pack1:8*(lv+1)};if(lv>=2)c.pack2=4*(lv-1);if(lv>=4)c.pack3=3*(lv-3);return c;}
 const NEW_PIECE={ // shown behind (i) in briefings
   move:'Hold a building, then drag to <b>move</b> it.',
+  big:'Bigger maps: <b>drag</b> with Select to pan, <b>pinch</b> to zoom.',
   stock:'Every building costs items. Every delivery <b>refills</b> the stockpile.',
   pack1:'<b>Plate + wire</b> in an assembler. Feeds labs.',
   pack2:'<b>Basic Data + circuit</b>. Second-tier research.',
@@ -206,21 +207,67 @@ const LEVELS=[
    patches:[['iron',1,1,5],['copper',9,1,5],['quartz',5,1,3],['iron',9,14,5],['copper',1,14,5],['quartz',5,14,3]],rocks:8,ridges:[[0,4,3,4],[7,4,10,4],[0,11,3,11],[7,11,10,11]],
    quota:{robot:6,drone:6,pack3:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:140,cost:600},limit:900},
 ];
+// ---- Halcyon: bigger themed maps (pan + zoom); each outpost a little larger than the last ----
+{
+  const TH={
+    frost:{g1:'#18222c',g2:'#1b2631',grid:'#223140',rock:'#5d7385',edge:'#8aa3b6'},
+    crater:{g1:'#1d1a26',g2:'#211d2b',grid:'#2a2536',rock:'#4b4058',edge:'#6c5c80'},
+    river:{g1:'#241a18',g2:'#281d1a',grid:'#33241f',rock:'#5a3b32',edge:'#80564a'},
+    isles:{g1:'#15211f',g2:'#182523',grid:'#1f302d',rock:'#3f5953',edge:'#5f8178'},
+    fault:{g1:'#221e17',g2:'#26211a',grid:'#302a20',rock:'#544838',edge:'#786850'},
+    maze:{g1:'#1a1f1a',g2:'#1d231d',grid:'#262e26',rock:'#465246',edge:'#66766a'},
+    twin:{g1:'#1c1c22',g2:'#1f1f26',grid:'#292932',rock:'#4a4a58',edge:'#6a6a82'},
+    heart:{g1:'#231a1d',g2:'#271d20',grid:'#32252a',rock:'#5a3a44',edge:'#82566a'},
+  };
+  const hubOf=(w,h)=>[Math.floor(w/2)-1,Math.floor(h/2)-1];
+  // a small iron + copper seam beside every hub: you can always start from nothing
+  const starter=(w,h)=>{const [hx,hy]=hubOf(w,h);return [['iron',hx-3,hy+1,3],['copper',hx+5,hy+1,3]];};
+  const ring=(cx,cy,rad,gaps)=>{const out=[];for(let y=Math.floor(cy-rad-1);y<=cy+rad+1;y++)for(let x=Math.floor(cx-rad-1);x<=cx+rad+1;x++){
+    if(Math.abs(Math.hypot(x+.5-cx,y+.5-cy)-rad)>.6)continue;const a=Math.atan2(y+.5-cy,x+.5-cx);
+    if(gaps.some(g=>Math.abs(Math.atan2(Math.sin(a-g),Math.cos(a-g)))<.3))continue;out.push([x,y,x,y]);}return out;};
+  const mk=(name,theme,w,h,brief,o,quota,newp)=>{const [hx,hy]=hubOf(w,h);
+    return Object.assign({world:2,big:true,name,theme:TH[theme],w,h,hub:[hx,hy],brief,rocks:o.rocks||0,ridges:o.ridges||[],stock:{},
+      tools:ALL_TOOLS.concat(['depot']),recipes:ALL_RECIPES.concat(PACKS),quota,patches:starter(w,h).concat(o.patches||[])},newp?{newp}:{});};
+  LEVELS.push(
+    mk('Frost Shelf','frost',13,19,'Ice floes everywhere. Room to grow.',
+      {rocks:26,patches:[['iron',1,1,7],['copper',11,1,6],['iron',11,17,7],['copper',1,17,6],['quartz',6,0,4]]},{motor:90,frame:60,battery:45},'big'),
+    mk('Glass Crater','crater',13,20,'A crater wall. Quartz waits outside.',
+      {rocks:6,ridges:ring(6.5,10.5,5.3,[0,Math.PI]),patches:[['quartz',0,0,7],['quartz',12,19,7],['copper',12,0,5],['iron',0,19,6],['iron',6,1,4]]},{optic:70,battery:70,lens:50}),
+    mk('Redwater','river',14,21,'A rock river. Tunnel to the far bank.',
+      {rocks:8,ridges:[[0,14,4,15],[5,15,9,16],[10,14,13,15]],patches:[['iron',1,1,6],['copper',12,1,6],['quartz',1,19,6],['iron',12,19,6],['copper',6,19,4]]},{pack2:100,lens:70,motor:40}),
+    mk('Archipelago','isles',14,22,'Islands of rock. Weave between them.',
+      {rocks:34,ridges:[[2,5,3,6],[9,4,10,5],[1,14,2,15],[11,15,12,16],[5,17,6,18],[7,2,8,3]],patches:[['iron',0,0,6],['copper',13,0,6],['quartz',0,21,6],['iron',13,21,6],['copper',6,21,4]]},{drone:35,motor:50,frame:30}),
+    mk('Fault Lines','fault',15,23,'Four faults, one gap each.',
+      {rocks:8,ridges:[[0,4,11,4],[13,4,14,4],[0,7,1,7],[3,7,14,7],[0,15,11,15],[13,15,14,15],[0,18,1,18],[3,18,14,18]],
+       patches:[['iron',1,1,6],['copper',13,1,6],['quartz',7,5,3],['quartz',1,21,6],['iron',13,21,6],['copper',7,16,3]]},{robot:36,battery:60,optic:40}),
+    mk('Labyrinth','maze',16,24,'Corridors. Plan the long way round.',
+      {rocks:6,ridges:[[3,0,3,18],[12,5,12,23],[4,4,10,4],[5,19,11,19]],
+       patches:[['iron',0,0,7],['copper',15,23,7],['quartz',0,23,5],['iron',15,0,5],['copper',7,1,4],['quartz',8,22,4]]},{pack3:30,optic:40,drone:12}),
+    mk('Twin Basins','twin',17,26,'Two basins meet at the hub.',
+      {rocks:12,ridges:[[8,0,8,9],[8,16,8,25]],patches:[['iron',1,1,7],['quartz',1,24,7],['copper',3,6,3],['copper',15,1,7],['iron',15,24,7],['quartz',13,19,3]]},{robot:48,drone:44}),
+    mk('Halcyon Heart','heart',18,28,'Crater, river and fault. Everything.',
+      {rocks:10,ridges:ring(9.5,14.5,5.6,[Math.PI/2,-Math.PI/2]).concat([[0,21,6,22],[7,22,11,23],[12,21,17,22],[0,4,14,4],[16,4,17,4]]),
+       patches:[['iron',0,0,7],['copper',17,0,7],['quartz',0,27,7],['iron',17,27,7],['copper',8,26,5],['quartz',8,1,5]]},{robot:44,drone:44,pack3:32}),
+  );
+}
 // Par = a clean build: one final machine per goal at full speed, every input machine sized by ratio.
 function parFor(L){
   const base=it=>ORE_ITEMS.includes(it)?60/MINER_TIME:SMELT_OF[it]?60/SMELT[SMELT_OF[it]].time:60/RECIPES[it].time;
   const rate={},depth=it=>ORE_ITEMS.includes(it)?0:SMELT_OF[it]?1:1+Math.max(...Object.keys(RECIPES[it].in).map(depth));
   const add=(it,r)=>{rate[it]=(rate[it]||0)+r;if(ORE_ITEMS.includes(it))return;if(SMELT_OF[it])return add(SMELT_OF[it],r);for(const [k,n] of Object.entries(RECIPES[it].in))add(k,r*n);};
   let tmax=0,dmax=0;
-  for(const [q,n] of Object.entries(L.quota)){const r=base(q);add(q,r);tmax=Math.max(tmax,n/r*60);dmax=Math.max(dmax,depth(q));}
+  // big orders get more final machines: aim to make each goal in about 2.5 minutes
+  for(const [q,n] of Object.entries(L.quota)){const r=base(q)*Math.max(1,Math.ceil(n/(base(q)*2.5)));add(q,r);tmax=Math.max(tmax,n/r*60);dmax=Math.max(dmax,depth(q));}
   let cost=0,machines=0;
   for(const [it,r] of Object.entries(rate)){const m=Math.ceil(r/base(it)-1e-6),t=ORE_ITEMS.includes(it)?'miner':SMELT_OF[it]?'smelter':'assembler';cost+=m*costN(t);machines+=m;}
   cost+=machines*3; // belts
-  L._m=machines;const time=Math.round((10+dmax*5+tmax+machines*1.2)/5)*5; // dig + fill the chain + produce + time spent building
-  return {time,cost:Math.round(cost/5)*5};
+  // calibrated on real runs: on a phone each machine (with its belts and fixes) takes ~15 s to build,
+  // and lean builds come in ~25% under the clean estimate
+  L._m=machines;const time=Math.round((15+dmax*5+tmax+machines*15)/5)*5;
+  return {time,cost:Math.round(cost*.75/5)*5};
 }
 for(const L of LEVELS){L.par=parFor(L);L.limit=Math.max(300,Math.ceil(L.par.time*3.5/60)*60);}
-const WORLDS=[{name:'Kessa IV',from:0,to:8,seed:4242},{name:'Vara',from:8,to:16,seed:9191}];
+const WORLDS=[{name:'Kessa IV',from:0,to:8,seed:4242},{name:'Vara',from:8,to:16,seed:9191},{name:'Halcyon',from:16,to:24,seed:3131}];
 const worldOf=i=>WORLDS.findIndex(w=>i>=w.from&&i<w.to);
 function loadCamp(){try{return JSON.parse(localStorage.getItem('throughput-camp'))||{};}catch(e){return {};}}
 function saveCamp(d){try{localStorage.setItem('throughput-camp',JSON.stringify(d));}catch(e){}cloudPush();}
@@ -395,7 +442,9 @@ function finishSetup(){
   hist=[];curOps=null;
   if(!S.recipes.includes(recipe))recipe=S.recipes[0]||'gear';
   if(!S.tools.includes(tool))tool='belt';
-  buildTerrain();buildTools();layout();sel=null;trayKey='';setTool(S.tools.includes(tool)||tool==='delete'?tool:'inspect');updateUI();
+  buildTerrain();buildTools();layout();
+  if(S.big){cam.z=1;cam.x=HX+1.5-VW/2;cam.y=HY+1.5-VH/2;clampCam();} // big outposts open centred on the hub
+  sel=null;trayKey='';setTool(S.tools.includes(tool)||tool==='delete'?tool:'inspect');updateUI();
 }
 function newShift(o){
   if(o){W=o.W;H=o.H;}else if(isPortrait()){W=12;H=18;}else{W=24;H=15;}
@@ -444,7 +493,7 @@ function lhLoad(){try{const d=JSON.parse(localStorage.getItem('throughput-lh'));
 function lhClear(){try{localStorage.removeItem('throughput-lh');}catch(e){}cloudPush();}
 function newLevel(i,land){
   const L=LEVELS[i];if(land==null)land=!isPortrait();
-  S=baseState();S.mode='camp';S.level=i;S.land=land;
+  S=baseState();S.mode='camp';S.level=i;S.land=land;S.big=!!L.big;S.theme=L.theme||null;
   S.grid=genLevelMap(L,land);
   S.stock=Object.assign(window.__richStock?baseState().stock:{},L.stock);S.tools=L.tools.concat(['delete','inspect']);S.recipes=L.recipes;S.limit=L.limit;
   S.orders=Object.entries(L.quota).map(([item,qty],k)=>({id:k,item,qty,got:0}));
@@ -722,16 +771,17 @@ const NOW=()=>performance.now();
 function buildTerrain(){
   terrainCanvas=document.createElement('canvas');terrainCanvas.width=W*T;terrainCanvas.height=H*T;
   const c=terrainCanvas.getContext('2d');
-  c.fillStyle=PAL['world-ground'];c.fillRect(0,0,W*T,H*T);
+  const th=S.theme||{},G1=th.g1||PAL['world-ground'],G2=th.g2||PAL['world-ground-2'],GR=th.grid||PAL['world-grid'],RK=th.rock||PAL['world-rock'],RE=th.edge||PAL['world-rock-edge'];
+  c.fillStyle=G1;c.fillRect(0,0,W*T,H*T);
   const pr=rng(77);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const t=S.grid[y][x].t,px=x*T,py=y*T;
-    c.fillStyle=(x+y)%2?PAL['world-ground']:PAL['world-ground-2'];c.fillRect(px,py,T,T);
-    c.strokeStyle=PAL['world-grid'];c.lineWidth=1;c.strokeRect(px+.5,py+.5,T-1,T-1);
+    c.fillStyle=(x+y)%2?G1:G2;c.fillRect(px,py,T,T);
+    c.strokeStyle=GR;c.lineWidth=1;c.strokeRect(px+.5,py+.5,T-1,T-1);
     if(t==='rock'){
-      c.fillStyle=PAL['world-rock'];c.beginPath();
+      c.fillStyle=RK;c.beginPath();
       c.moveTo(px+6,py+T-6);c.lineTo(px+4,py+15);c.lineTo(px+13,py+5);c.lineTo(px+T-9,py+6);c.lineTo(px+T-4,py+19);c.lineTo(px+T-7,py+T-5);c.closePath();c.fill();
-      c.strokeStyle=PAL['world-rock-edge'];c.lineWidth=2;c.stroke();
+      c.strokeStyle=RE;c.lineWidth=2;c.stroke();
       c.fillStyle='rgba(255,255,255,.06)';c.beginPath();c.moveTo(px+14,py+8);c.lineTo(px+T-10,py+9);c.lineTo(px+T-13,py+14);c.lineTo(px+12,py+13);c.fill();
     }else if(ORE[t]){
       c.fillStyle=PAL['ore-'+t];c.fillRect(px+1,py+1,T-2,T-2);
@@ -1427,7 +1477,7 @@ function zoomAt(vx,vy,nz){const wx=cam.x+vx/cam.z,wy=cam.y+vy/cam.z;cam.z=Math.m
 const ptrs=new Map();let pinch=null;
 function pinchInfo(){const [a,b]=[...ptrs.values()];const r=cv.getBoundingClientRect();
   return{d:Math.hypot(a.x-b.x,a.y-b.y),vx:((a.x+b.x)/2-r.left)/r.width*VW,vy:((a.y+b.y)/2-r.top)/r.height*VH};}
-cv.addEventListener('wheel',e=>{if(S.mode!=='lh')return;e.preventDefault();const p=tileOf(e);zoomAt(p.vx,p.vy,cam.z*Math.exp(-e.deltaY*.0015));},{passive:false});
+cv.addEventListener('wheel',e=>{if(!camOn())return;e.preventDefault();const p=tileOf(e);zoomAt(p.vx,p.vy,cam.z*Math.exp(-e.deltaY*.0015));},{passive:false});
 function claimPlot(x,y){
   const [a,b]=plotOf(x,y);
   if(!buyable(a,b)){notify('plot','Claim a neighboring plot first');UI.sound('bad');return;}
@@ -1524,12 +1574,12 @@ cv.addEventListener('pointerdown',e=>{
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   {const q=tileOf(e),hb=cell(q.x,q.y)?.b;press=ptrs.size===1&&e.button===0&&tool!=='delete'&&hb&&hb.type!=='hub'&&owns(q.x,q.y)?{x:e.clientX,y:e.clientY,t:NOW(),moved:false,b:hb}:null;}
   if(ptrs.size>1)press=null;
-  if(S.mode==='lh'&&ptrs.size===2){if(drag){const had=curOps&&curOps.length;drag=null;endOp();if(had)undo();}pinch={...pinchInfo(),z:cam.z};return;}
+  if(camOn()&&ptrs.size===2){if(drag){const had=curOps&&curOps.length;drag=null;endOp();if(had)undo();}pinch={...pinchInfo(),z:cam.z};return;}
   const p=tileOf(e);
   const pre=cell(p.x,p.y)?.b;
   if(e.button===0&&pre&&AIMABLE(pre.type)&&tool!=='delete'&&tool!=='belt'&&owns(p.x,p.y)){cv.setPointerCapture(e.pointerId);beginOp();drag={mode:'aim',b:pre,p,moved:false};return;}
   if(e.button===0&&canHand(p)&&tool==='inspect'){cv.setPointerCapture(e.pointerId);drag={mode:'mine',p,sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,acc:0,t0:NOW()};return;}
-  if(e.button===1||(tool==='inspect'&&S.mode==='lh')){cv.setPointerCapture(e.pointerId);drag={mode:'pan',sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,p,moved:false};return;}
+  if(e.button===1||(tool==='inspect'&&camOn())){cv.setPointerCapture(e.pointerId);drag={mode:'pan',sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,p,moved:false};return;}
   if(!cell(p.x,p.y))return;
   cv.setPointerCapture(e.pointerId);hover=p;beginOp();
   if(e.button===2||tool==='delete'){drag={mode:'del',last:p};act(p.x,p.y,'del');return;}
@@ -1557,7 +1607,7 @@ cv.addEventListener('pointermove',e=>{
   if(drag&&drag.mode==='aim'){if(aimAt(drag,e))drag.moved=true;return;}
   if(drag&&drag.mode==='pend'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=10)return;startPlace(drag.p);if(drag.mode==='aim'){aimAt(drag,e);return;}}
   if(drag&&drag.mode==='mine'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>12){
-    if(S.mode==='lh'&&tool==='inspect')drag={mode:'pan',sx:drag.sx,sy:drag.sy,cx:drag.cx,cy:drag.cy,p:drag.p,moved:true};else drag=null;}return;}
+    if(camOn()&&tool==='inspect')drag={mode:'pan',sx:drag.sx,sy:drag.sy,cx:drag.cx,cy:drag.cy,p:drag.p,moved:true};else drag=null;}return;}
   const p=tileOf(e);const inside=!!cell(p.x,p.y);
   if(e.pointerType==='mouse'||drag)hover=inside?p:null;
   if(!drag||!inside||drag.mode==='select')return;
@@ -1606,7 +1656,7 @@ window.addEventListener('keydown',e=>{
   if(UI.current||e.target.tagName==='INPUT')return;
   const k=e.key.toLowerCase();
   const t=TOOLS.find(t=>t.key.toLowerCase()===k);if(t){setTool(t.id);return;}
-  if(S.mode==='lh'){const mv={arrowleft:[-2,0],a:[-2,0],arrowright:[2,0],d:[2,0],arrowup:[0,-2],w:[0,-2],arrowdown:[0,2],s:[0,2]}[k];
+  if(camOn()){const mv={arrowleft:[-2,0],a:[-2,0],arrowright:[2,0],d:[2,0],arrowup:[0,-2],w:[0,-2],arrowdown:[0,2],s:[0,2]}[k];
     if(mv){e.preventDefault();cam.x+=mv[0]/cam.z;cam.y+=mv[1]/cam.z;clampCam();return;}
     if(k==='='||k==='+'){zoomAt(VW/2,VH/2,cam.z*1.2);return;}if(k==='-'){zoomAt(VW/2,VH/2,cam.z/1.2);return;}}
   if(k==='r'){if(e.shiftKey){gdir=(gdir+2)%4;}rotateAction();}
@@ -1620,9 +1670,10 @@ function togglePause(){if(S.over||UI.current)return;S.paused=!S.paused;UI.sound(
 function toggleSpeed(){S.speed=S.speed>1?1:2;UI.sound('tick');updateUI();}
 
 // ---------- layout ----------
+const camOn=()=>!!S&&(S.mode==='lh'||!!S.big);
 function layout(){
   const st=$('stage').getBoundingClientRect();
-  if(S&&S.mode==='lh'){
+  if(camOn()){
     const tile=isMobile()?34:42;VW=Math.max(8,st.width/tile);VH=Math.max(8,st.height/tile);
     cv.style.width=st.width+'px';cv.style.height=st.height+'px';
   }else if(S){
@@ -1630,7 +1681,7 @@ function layout(){
     cv.style.width=Math.floor(s*W)+'px';cv.style.height=Math.floor(s*H)+'px';
   }
   const w=Math.round(VW*T*DPR),h=Math.round(VH*T*DPR);if(cv.width!==w)cv.width=w;if(cv.height!==h)cv.height=h;
-  if(S&&S.mode==='lh')clampCam();
+  if(camOn())clampCam();
   UI.setToastTop($('hud').getBoundingClientRect().bottom+10);
 }
 window.addEventListener('resize',layout);
@@ -1692,12 +1743,14 @@ function showSettings(){UI.sheet({title:'Settings',body:settingsRows()});}
 // campaign map
 const MAP_PTS=[[76,520],[236,478],[292,392],[152,344],[62,262],[192,214],[296,138],[166,62]];
 const MAP_PTS2=[[284,530],[120,488],[64,398],[206,356],[300,272],[168,206],[60,132],[190,58]];
+const MAP_PTS3=[[180,540],[66,470],[160,404],[296,350],[214,270],[84,214],[150,128],[262,64]];
+const MAP_PTS_BY=[MAP_PTS,MAP_PTS2,MAP_PTS3];
 function routePath(pts){let d=`M${pts[0][0]},${pts[0][1]}`;
   for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
     d+=` C${p1[0]+(p2[0]-p0[0])/6},${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6},${p2[1]-(p3[1]-p1[1])/6} ${p2[0]},${p2[1]}`;}return d;}
 function mapTerrain(w){
   const g=rng(WORLDS[w||0].seed),cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue('--'+n).trim();let h='';
-  const cols=w?[v('ore-quartz'),v('ore-copper'),v('surface-1'),v('ore-quartz')]:[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('surface-1')];
+  const cols=w===2?['#5a3b32','#3f5953','#4b4058','#5d7385']:w?[v('ore-quartz'),v('ore-copper'),v('surface-1'),v('ore-quartz')]:[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('surface-1')];
   for(let i=0;i<26;i++){const x=g()*360,y=g()*580,rx=14+g()*40,ry=8+g()*24;h+=`<ellipse cx="${x|0}" cy="${y|0}" rx="${rx|0}" ry="${ry|0}" fill="${cols[i%4]}" opacity="${(.45+g()*.4).toFixed(2)}" transform="rotate(${(g()*60-30)|0} ${x|0} ${y|0})"/>`;}
   for(const [cx,cy,n] of [[290,520,4],[60,150,5],[300,290,3],[110,420,3]])for(let k=1;k<=n;k++)h+=`<ellipse cx="${cx}" cy="${cy}" rx="${k*16}" ry="${k*11}" fill="none" stroke="${v('line')}" stroke-width="1"/>`;
   h+=`<path d="M0,372 C60,360 120,388 190,370 S300,352 360,366" fill="none" stroke="${v('world-rock-edge')}" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9"/>`;
@@ -1711,7 +1764,7 @@ function showLevels(w){
   let cleared=0;while(cleared<LEVELS.length&&camp[cleared])cleared++;
   if(w==null)w=mapWorld!=null?mapWorld:Math.max(0,worldOf(Math.min(cleared,LEVELS.length-1)));
   if(!unlocked(WORLDS[w].from))w=0;mapWorld=w;
-  const W0=WORLDS[w],pts=w?MAP_PTS2:MAP_PTS,A=PAL.accent,local=Math.max(0,Math.min(cleared,W0.to)-W0.from);
+  const W0=WORLDS[w],pts=MAP_PTS_BY[w],A=PAL.accent,local=Math.max(0,Math.min(cleared,W0.to)-W0.from);
   let nodes='';
   LEVELS.slice(W0.from,W0.to).forEach((L,j)=>{const i=W0.from+j;
     const [x,y]=pts[j],ok=unlocked(i),rec=camp[i],st=starsFor(i,rec),item=Object.keys(L.quota)[0],isNext=ok&&!rec;
@@ -1747,7 +1800,7 @@ function showLevels(w){
 function showBrief(i){
   const L=LEVELS[i],rec=loadCamp()[i],item=Object.keys(L.quota)[0];
   const np=L.newp?(()=>{const n=L.newp,it=ITEMS[n]||n==='stock',t=n==='filter'?'splitter':n;
-    const art=n==='stock'?ICON.plate:ITEMS[n]?ICON[n]:toolIcon(t),label=n==='filter'?'Splitter filters':n==='stock'?'Tight stockpile':ITEMS[n]?ITEMS[n].name:NAME[t];
+    const art=n==='stock'||n==='big'?(n==='big'?toolIcon('belt'):ICON.plate):ITEMS[n]?ICON[n]:toolIcon(t),label=n==='filter'?'Splitter filters':n==='stock'?'Tight stockpile':n==='big'?'Bigger maps':ITEMS[n]?ITEMS[n].name:NAME[t];
     return `<div class="newpiece"><img alt="" src="${art}"><b><small>New</small>${label}</b>${UI.infoBtn(NEW_PIECE[n]||TOOL_INFO[t])}</div>`;})():'';
   const body=`<div class="quote">${G('flag')}<span>${L.brief}</span></div>
     <div class="section-label">Ship to hub</div><div class="kv">${Object.entries(L.quota).map(([k,n])=>`<span class="chip">${itemImg(k)}${n} ${ITEMS[k].name}</span>`).join('')}</div>
@@ -1817,7 +1870,7 @@ function showHelp(back){
     ${card(img('miner'),'Drill','Sits on ore')}${card(img('smelter'),'Smelter','Ore → plate, wire, glass')}${card(img('assembler'),'Assembler','Parts → better parts')}
     ${card(img('belt'),'Belt','Drag to draw a line')}${card(img('splitter'),'Splitter','Share & filter items')}${card(img('tunnel'),'Tunnel','Under anything, 4 tiles')}
     ${card(img('storage'),'Storage','Holds overflow')}${card(img('lab'),'Lab','Turns data packs into research')}${card(gl('pick'),'Dig','Hold bare ore to mine it')}${card(`<img alt="" src="${ICON.plate}" style="width:40px;height:40px;flex:none">`,'Stockpile','Deliveries pay for buildings')}${card(gl('pointer'),'Tap a building','Change, rotate, remove')}${card(gl('move'),'Hold & drag','Move a building')}${card(gl('undo'),'Undo','Always one tap away')}
-    ${S&&S.mode==='lh'?card(gl('move'),'Two fingers','Pan and zoom'):''}${card(`<span style="width:40px;height:40px;display:grid;place-items:center;flex:none"><span style="width:14px;height:14px;border-radius:50%;background:var(--bad)"></span></span>`,'Red dot','Output jammed')}
+    ${S&&camOn()?card(gl('move'),'Two fingers','Pan and zoom'):''}${card(`<span style="width:40px;height:40px;display:grid;place-items:center;flex:none"><span style="width:14px;height:14px;border-radius:50%;background:var(--bad)"></span></span>`,'Red dot','Output jammed')}
   </div>`;
   UI.sheet({title:'How to play',size:'full',body,onClose:back});
 }
