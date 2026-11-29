@@ -81,6 +81,7 @@ const UPG=[
 ];
 function upgCostAt(lv){const c={pack1:8*(lv+1)};if(lv>=2)c.pack2=4*(lv-1);if(lv>=4)c.pack3=3*(lv-3);return c;}
 const NEW_PIECE={ // shown behind (i) in briefings
+  move:'Hold a building, then drag to <b>move</b> it.',
   stock:'Every building costs items. Every delivery <b>refills</b> the stockpile.',
   pack1:'<b>Plate + wire</b> in an assembler. Feeds labs.',
   pack2:'<b>Basic + circuit + gear</b>. Three inputs: feed three sides.',
@@ -820,6 +821,7 @@ function drawTunnel(c,b,preview){
   if(!preview&&b.role==='in'&&!b.partner)dot(c,b.x*T+T-8,b.y*T+8,PAL.bad);
 }
 function drawBuilding(c,b,time,preview){
+  if(!preview&&drag&&drag.mode==='move'&&drag.b===b)return;
   const px=b.x*T,py=b.y*T,cx=px+T/2,cy=py+T/2;
   if(b.type==='splitter'){drawSplitter(c,b);return;}
   if(b.type==='belt'){if(!preview)b.cv=beltCurve(b);drawBelt(c,b,time);return;}
@@ -947,6 +949,12 @@ function render(){
   // selection ring (breathing)
   if(sel&&S.bs.includes(sel)){const br=UI.reduced()?0:Math.sin(now/260)*1.5;c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,sel.x*T-1-br,sel.y*T-1-br,T+2+2*br,T+2+2*br,10);c.stroke();c.lineWidth=1;}
   else if(sel&&sel.type==='hub'){c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,HX*T-2,HY*T-2,3*T+4,3*T+4,14);c.stroke();c.lineWidth=1;}
+  if(drag&&drag.mode==='move'){const d=drag,b=d.b,ok=canMoveTo(b,d.to.x,d.to.y);
+    c.strokeStyle=PAL['line-2'];c.setLineDash([4,4]);c.lineWidth=2;rr(c,d.from.x*T+3,d.from.y*T+3,T-6,T-6,8);c.stroke();c.setLineDash([]);
+    c.save();c.globalAlpha=.85;c.translate((d.to.x+.5)*T,(d.to.y+.5)*T);c.scale(1.1,1.1);c.translate(-(d.to.x+.5)*T,-(d.to.y+.5)*T);
+    c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=14;c.shadowOffsetY=6;
+    drawBuilding(c,Object.assign({},b,{x:d.to.x,y:d.to.y,items:[],item:null,store:b.store?[]:undefined}),time,true);c.restore();
+    c.strokeStyle=ok?PAL.accent:PAL.bad;c.lineWidth=2.5;rr(c,d.to.x*T,d.to.y*T,T,T,9);c.stroke();c.lineWidth=1;}
   // belt path being drawn: ghosts until release
   if(drag&&drag.mode==='path'&&!(drag.tapOn&&drag.path.length===1)){
     for(const t of pathPlan(drag.path)){if(t.skip)continue;
@@ -1459,7 +1467,27 @@ function commitPath(path){
   if(short){const mi=missing(BCOST.belt);if(mi)notify(ICON[mi[0]],`${mi[1]} more ${ITEMS[mi[0]].name}`,'bad');UI.sound('bad');}
 }
 function canHand(p){const c=cell(p.x,p.y);return !!(c&&!c.b&&ORE[c.t]&&owns(p.x,p.y)&&!S.over);}
+function liftStep(){
+  if(!press||press.moved||!drag||ptrs.size!==1||NOW()-press.t<LIFT_MS)return;
+  if(drag.mode==='aim'&&drag.rec)return; // already re-aimed: that gesture is a rotate
+  if(!['aim','select','place','path','pan'].includes(drag.mode))return;
+  if(drag.mode==='path'&&!(drag.tapOn&&drag.path.length===1))return;
+  const b=press.b;if(!S.bs.includes(b))return;
+  if(!curOps)beginOp();
+  drag={mode:'move',b,from:{x:b.x,y:b.y},to:{x:b.x,y:b.y}};press=null;sel=null;trayKey='';renderTray();UI.haptic(15);UI.sound('tick');
+}
+function canMoveTo(b,x,y){const c=cell(x,y);if(!c||c.t==='rock'||!owns(x,y))return false;if(c.b&&c.b!==b)return false;if(b.type==='miner'&&!ORE[c.t])return false;return true;}
+function dropMove(){
+  const d=drag,b=d.b,{x,y}=d.to;drag=null;
+  if((x!==d.from.x||y!==d.from.y)&&canMoveTo(b,x,y)){
+    record(d.from.x,d.from.y);record(x,y);
+    cell(d.from.x,d.from.y).b=null;cell(x,y).b=b;b.x=x;b.y=y;if(b.type==='miner')b.ore=ORE[cell(x,y).t];
+    b.born=NOW();relink();UI.sound('place');UI.haptic(10);
+  }else if(x!==d.from.x||y!==d.from.y){UI.sound('bad');S.bad={x,y,t:NOW()};}
+  endOp();sel=b;trayKey='';renderTray();
+}
 function handStep(dt){
+  liftStep();
   if(drag&&drag.mode==='pend'&&NOW()-drag.t0>=280){curOps=null;drag={mode:'mine',p:drag.p,sx:drag.sx,sy:drag.sy,cx:drag.cx,cy:drag.cy,acc:0,t0:NOW()-120};UI.haptic(8);}
   if(!drag||drag.mode!=='mine')return;
   if(NOW()-drag.t0<120)return; // a quick tap is not a dig
@@ -1473,9 +1501,13 @@ function selectAt(p){
   sel=b;if(b){UI.sound('tick');}renderTray();
 }
 cv.addEventListener('contextmenu',e=>e.preventDefault());
+let press=null; // {x,y,t,moved,b}: lets a still hold on a building pick it up
+const LIFT_MS=380;
 cv.addEventListener('pointerdown',e=>{
   if(S.over||UI.current)return;
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  {const q=tileOf(e),hb=cell(q.x,q.y)?.b;press=ptrs.size===1&&e.button===0&&tool!=='delete'&&hb&&hb.type!=='hub'&&owns(q.x,q.y)?{x:e.clientX,y:e.clientY,t:NOW(),moved:false,b:hb}:null;}
+  if(ptrs.size>1)press=null;
   if(S.mode==='lh'&&ptrs.size===2){if(drag){const had=curOps&&curOps.length;drag=null;endOp();if(had)undo();}pinch={...pinchInfo(),z:cam.z};return;}
   const p=tileOf(e);
   const pre=cell(p.x,p.y)?.b;
@@ -1500,6 +1532,8 @@ function startPlace(p){
 }
 cv.addEventListener('pointermove',e=>{
   if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(press&&!press.moved&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)press.moved=true;
+  if(drag&&drag.mode==='move'){const q=tileOf(e);if(cell(q.x,q.y)&&(q.x!==drag.to.x||q.y!==drag.to.y)){drag.to={x:q.x,y:q.y};UI.haptic(3);}return;}
   if(pinch&&ptrs.size>=2){const q=pinchInfo();const wx=cam.x+pinch.vx/cam.z,wy=cam.y+pinch.vy/cam.z;
     cam.z=Math.max(.45,Math.min(1.6,pinch.z*q.d/pinch.d));cam.x=wx-q.vx/cam.z;cam.y=wy-q.vy/cam.z;pinch.vx=q.vx;pinch.vy=q.vy;clampCam();return;}
   if(drag&&drag.mode==='pan'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>8)drag.moved=true;if(!drag.moved)return;const r=cv.getBoundingClientRect();
@@ -1529,6 +1563,7 @@ function endDrag(e){
   if(e)ptrs.delete(e.pointerId);
   if(ptrs.size<2)pinch=null;
   if(!drag){if(e&&e.pointerType!=='mouse')hover=null;return;}
+  if(drag.mode==='move'){dropMove();press=null;if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='pend'){startPlace(drag.p);drag=null;endOp();renderTray();if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='mine'){drag=null;if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='pan'){if(!drag.moved&&cell(drag.p.x,drag.p.y)){if(S.mode==='lh'&&!owns(drag.p.x,drag.p.y))claimPlot(drag.p.x,drag.p.y);else selectAt(drag.p);}drag=null;return;}
@@ -1548,7 +1583,7 @@ function endDrag(e){
   if(e&&e.pointerType!=='mouse')hover=null;
 }
 cv.addEventListener('pointerup',e=>{mapTapT=performance.now();endDrag(e);});
-cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;drag=null;endOp();});
+cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;press=null;drag=null;endOp();});
 cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hover=null;});
 let mapTapT=-1e9;
 window.addEventListener('keydown',e=>{
@@ -1763,7 +1798,7 @@ function showHelp(back){
   const body=`<div class="tile-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
     ${card(img('miner'),'Drill','Sits on ore')}${card(img('smelter'),'Smelter','Ore → plate, wire, glass')}${card(img('assembler'),'Assembler','Parts → better parts')}
     ${card(img('belt'),'Belt','Drag to draw a line')}${card(img('splitter'),'Splitter','Share & filter items')}${card(img('tunnel'),'Tunnel','Under anything, 4 tiles')}
-    ${card(img('storage'),'Storage','Holds overflow')}${card(img('lab'),'Lab','Turns data packs into research')}${card(gl('pick'),'Dig','Hold bare ore to mine it')}${card(`<img alt="" src="${ICON.plate}" style="width:40px;height:40px;flex:none">`,'Stockpile','Deliveries pay for buildings')}${card(gl('pointer'),'Tap a building','Change, rotate, remove')}${card(gl('undo'),'Undo','Always one tap away')}
+    ${card(img('storage'),'Storage','Holds overflow')}${card(img('lab'),'Lab','Turns data packs into research')}${card(gl('pick'),'Dig','Hold bare ore to mine it')}${card(`<img alt="" src="${ICON.plate}" style="width:40px;height:40px;flex:none">`,'Stockpile','Deliveries pay for buildings')}${card(gl('pointer'),'Tap a building','Change, rotate, remove')}${card(gl('move'),'Hold & drag','Move a building')}${card(gl('undo'),'Undo','Always one tap away')}
     ${S&&S.mode==='lh'?card(gl('move'),'Two fingers','Pan and zoom'):''}${card(`<span style="width:40px;height:40px;display:grid;place-items:center;flex:none"><span style="width:14px;height:14px;border-radius:50%;background:var(--bad)"></span></span>`,'Red dot','Output jammed')}
   </div>`;
   UI.sheet({title:'How to play',size:'full',body,onClose:back});

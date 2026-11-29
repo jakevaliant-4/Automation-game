@@ -91,6 +91,7 @@ Files:
 - Aim, don't cycle: press a directional machine (new or existing) and drag toward a side to point its output there; dragging the Rotate FAB aims the selection or the next placement. Tapping the FAB still cycles.
 - Undo is the bottom-left floating button, always visible; keeps 60 steps.
 - Long-press a dock tool (450 ms) for its `(i)` explanation.
+- Hold a building still for 380 ms to lift it; drag and release to move it (keeps recipe, filters, direction; one undo step). A quick press-drag on a machine still aims it.
 - Surfaces ignore clicks for 280 ms after opening (prevents the tap that opened them from pressing a button inside).
 - Feedback: `UI.sound(name)` (tick, place, remove, bad, deliver, win) + `UI.haptic()` on Android.
 
