@@ -5,7 +5,7 @@ const {chromium,devices}=require('playwright');
 const path=require('path');
 const out=process.argv[2]||'shots';const only=process.argv[3]||'';
 const url='file://'+path.resolve(__dirname,'..','index.html');
-require('fs').mkdirSync(out,{recursive:true});
+
 
 const SCREENS=[
   ['menu',async p=>{}],
@@ -60,7 +60,9 @@ const LINT=()=>{
   return issues;
 };
 
-(async()=>{
+module.exports={SCREENS};
+if(require.main===module)(async()=>{
+  require('fs').mkdirSync(out,{recursive:true});
   const b=await chromium.launch();
   for(const [dev,opts] of [['ph',devices['iPhone 13']],['dt',{viewport:{width:1360,height:900}}]]){
     for(const [name,fn] of SCREENS){

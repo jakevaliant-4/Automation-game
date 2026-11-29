@@ -45,10 +45,14 @@ const G={
   warn:'<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/>',
   jam:'<circle cx="12" cy="12" r="8.5"/><path d="M8 8l8 8"/>',
   rock:'<path d="M3.5 18l3-8 5-4 6 3 3 9z"/>',
-  sparkle:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor" stroke-width="1"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z" fill="currentColor" stroke-width="1"/>',
-  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4L5.3 5.3"/>',
+  tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
+  settings:'<path d="M10 3h4l.6 2.6 2.2 1.3 2.6-.8 2 3.5-2 1.8v2.5l2 1.8-2 3.5-2.6-.8-2.2 1.3L14 21h-4l-.6-2.6-2.2-1.3-2.6.8-2-3.5 2-1.8v-2.5l-2-1.8 2-3.5 2.6.8 2.2-1.3z"/><circle cx="12" cy="12" r="3"/>',
+  crate:'<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/>',
+  nut:'<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="3.2"/>',
+  radio:'<rect x="6" y="8" width="12" height="13" rx="1"/><path d="M14 8l3-5M9 12h6M9 15.5h6"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/>',
 };
-function icon(name,cls){return `<svg class="${cls||'glyph'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${G[name]||''}</svg>`;}
+function icon(name,cls){return `<svg class="${cls||'glyph'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${G[name]||''}</svg>`;}
 function h(html){const t=document.createElement('template');t.innerHTML=String(html).trim();return t.content.firstElementChild;}
 function put(host,content){host.innerHTML='';if(content==null)return;if(typeof content==='string')host.innerHTML=content;else host.append(content);}
 const raf2=fn=>requestAnimationFrame(()=>requestAnimationFrame(fn));
@@ -113,7 +117,7 @@ function sheet(o){
   // drag down to dismiss
   const grip=[el.querySelector('.sheet__grab'),el.querySelector('.sheet__head')];
   let d=null;
-  grip.forEach(g=>g.addEventListener('pointerdown',e=>{if(!entry.dismissable||e.target.closest('button'))return;d={y:e.clientY,t:performance.now(),dy:0};g.setPointerCapture(e.pointerId);el.classList.add('is-dragging');}));
+  grip.forEach(g=>g.addEventListener('pointerdown',e=>{if(!entry.dismissable||e.target.closest('button')||matchMedia('(min-width:900px)').matches)return;d={y:e.clientY,t:performance.now(),dy:0};g.setPointerCapture(e.pointerId);el.classList.add('is-dragging');}));
   grip.forEach(g=>g.addEventListener('pointermove',e=>{if(!d)return;d.dy=Math.max(0,e.clientY-d.y);el.style.transform=`translate(-50%,${d.dy}px)`;scrim.style.opacity=String(1-Math.min(1,d.dy/el.offsetHeight));}));
   const up=()=>{if(!d)return;const v=d.dy/Math.max(1,performance.now()-d.t);el.classList.remove('is-dragging');scrim.style.opacity='';
     if(d.dy>el.offsetHeight*.3||(v>.5&&d.dy>30))entry.close();else el.style.transform='';d=null;};
@@ -180,7 +184,7 @@ function itemPicker(o){
 }
 
 // ---- small builders ----
-function stars(n,opt){opt=opt||{};return `<span class="stars${opt.lg?' stars--lg':''}${opt.animate&&!reduced()?' stars--anim':''}" aria-label="${n} of 3 stars">${[0,1,2].map(k=>`<span ${opt.animate?`style="display:inline-block;animation-delay:${200+k*160}ms"`:''} class="${k<n?'':'off'}">${icon('star')}</span>`).join('')}</span>`;}
+function stars(n,opt){opt=opt||{};return `<span class="stars${opt.lg?' stars--lg':''}${opt.animate&&!reduced()?' stars--anim':''}" aria-label="${n} of 3 stars">${[0,1,2].map(k=>`<span ${opt.animate?`style="display:inline-block;animation-delay:${250+k*180}ms"`:''} class="${k<n?'':'off'}">${icon('star')}</span>`).join('')}</span>`;}
 function seg(opts,active,onChange){
   const el=h(`<div class="seg" role="tablist"><span class="seg__thumb"></span>${opts.map(o=>`<button class="seg__btn${o.id===active?' is-active':''}" role="tab" data-id="${o.id}">${o.label}</button>`).join('')}</div>`);
   const thumb=el.querySelector('.seg__thumb');

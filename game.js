@@ -1,7 +1,8 @@
 /* Throughput — game logic and screens. UI is composed from design/ui.js; see .claude/skills/throughput-design. */
 (()=>{
 'use strict';
-let W=24,H=15;const T=40;
+let W=24,H=15;const T=40; // map size in tiles (set per mode), tile size in canvas px
+// ---------- items, recipes, buildings, rates ----------
 const DX=[1,0,-1,0],DY=[0,1,0,-1];
 const ITEMS={
   ironOre:{name:'Iron Ore',color:'#8f9cab',shape:'rock',value:1},
@@ -83,15 +84,15 @@ const LH={W:42,H:42,P:6};
 // Research tree: choose a project, then feed research packs into Labs to complete it.
 const RESEARCH=[
   {id:'splitter',name:'Splitters',desc:'Share and filter belts',cost:{pack1:10},req:[],tier:0,col:0},
-  {id:'quartz',name:'Quartz smelting',desc:'Quartz → glass',cost:{pack1:10},req:[],tier:0,col:1},
-  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire · unlocks Logic Data (Basic + circuit)',cost:{pack1:15},req:[],tier:0,col:2},
+  {id:'quartz',name:'Quartz smelting',desc:'Smelts quartz into glass.',cost:{pack1:10},req:[],tier:0,col:1},
+  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire. Opens Logic Data: Basic + circuit.',cost:{pack1:15},req:[],tier:0,col:2},
   {id:'tunnel',name:'Tunnels',desc:'Pass under anything',cost:{pack1:20},req:['splitter'],tier:1,col:0},
-  {id:'lens',name:'Lenses & batteries',desc:'Lens: 2 glass + wire · Battery: wire + glass',cost:{pack1:20,pack2:10},req:['quartz','circuit'],tier:1,col:1},
+  {id:'lens',name:'Lenses & batteries',desc:'Lens: 2 glass + wire. Battery: wire + glass.',cost:{pack1:20,pack2:10},req:['quartz','circuit'],tier:1,col:1},
   {id:'motor',name:'Motors',desc:'Gear + circuit',cost:{pack1:20,pack2:10},req:['circuit'],tier:1,col:2},
   {id:'storage',name:'Storage bins',desc:'Buffer 60 items',cost:{pack1:25},req:['tunnel'],tier:2,col:0},
-  {id:'optic',name:'Optic arrays',desc:'Lens + circuit · unlocks Optic Data (Logic + lens + motor)',cost:{pack2:20,pack3:5},req:['lens','motor'],tier:2,col:1.5},
+  {id:'optic',name:'Optic arrays',desc:'Lens + circuit. Opens Optic Data: Logic + lens + motor.',cost:{pack2:20,pack3:5},req:['lens','motor'],tier:2,col:1.5},
   {id:'depot',name:'Depots',desc:'Deliver from anywhere',cost:{pack1:40},req:['storage'],tier:3,col:0},
-  {id:'robot',name:'Robots & drones',desc:'Robot: motor + optic + frame · Drone: motor + battery + frame',cost:{pack2:30,pack3:20},req:['optic'],tier:3,col:1.5},
+  {id:'robot',name:'Robots & drones',desc:'Robot: motor + optic + frame. Drone: motor + battery + frame.',cost:{pack2:30,pack3:20},req:['optic'],tier:3,col:1.5},
 ];
 const MILESTONES=[
   {item:'plate',n:50,bonus:{plate:15,wire:10},msg:'Lights are on at Kessa Station. Head office wants wire next.'},
@@ -152,32 +153,32 @@ const WORLD_DEF=[
 ];
 const LEVELS=[
   // ---- Kessa IV · the basics: plates to circuits, frames and lenses ----
-  Object.assign(outpost(0,'First Light','One iron seam. Drill, smelter, belt to the hub.',{patches:[['iron',2,2,5],['iron',8,13,4],['copper',9,3,3]],rocks:7},11,16,{plate:20},'miner'),{tools:['belt','miner','smelter'],recipes:[]}),
-  Object.assign(outpost(0,'Copper Run','Plate and wire. Two ores, two lines.',{patches:[['iron',2,3,5],['copper',8,3,5],['copper',2,13,4],['iron',8,13,4]],rocks:9},11,16,{plate:25,wire:25}),{tools:['belt','miner','smelter'],recipes:[]}),
-  Object.assign(outpost(0,'Gear Works','Gears eat two plates each. Feed them well.',{patches:[['iron',1,2,6],['iron',9,13,5],['copper',9,2,4],['quartz',1,14,3]],rocks:9},11,16,{gear:16},'assembler'),{tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear']}),
-  Object.assign(outpost(0,'Under the Ridge','Ridges split the map. Tunnel under them.',{patches:[['iron',2,1,5],['copper',8,1,5],['copper',2,14,4],['iron',8,14,4],['iron',1,6,3],['copper',9,9,3]],rocks:3,ridges:[[0,4,10,4],[0,12,10,12]]},11,16,{circuit:12},'tunnel'),{tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit']}),
-  Object.assign(outpost(0,'Glassworks','Lenses need glass. Quartz smelts slowly.',{patches:[['quartz',2,13,5],['copper',9,13,4],['iron',1,2,5],['quartz',9,2,4]],rocks:10},11,16,{glass:16,lens:8},'lens'),{tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens']}),
-  outpost(0,'Sorting Line','One narrow pass. Mix, then sort with filters.',{hub:[4,11],patches:[['iron',2,1,6],['copper',8,1,6]],rocks:0,ridges:[[0,3,4,7],[6,3,10,7]]},11,16,{circuit:16,gear:12},'filter'),
-  outpost(0,'Framework','Frames want gears and plates at once.',{patches:[['iron',1,2,6],['copper',9,2,5],['quartz',1,13,5],['copper',9,13,5],['iron',5,15,3]],rocks:10},11,16,{frame:16,lens:10},'storage'),
-  outpost(0,'Kessa Prime','Everything Kessa makes, all at once.',{patches:[['iron',1,1,6],['iron',9,14,5],['copper',9,1,6],['copper',1,14,5],['quartz',1,7,4],['quartz',9,8,4]],rocks:8},11,16,{circuit:20,frame:16,lens:16}),
+  Object.assign(outpost(0,'First Light',"Survey says there's one iron seam by the hub. Get the lights on.",{patches:[['iron',2,2,5],['iron',8,13,4],['copper',9,3,3]],rocks:7},11,16,{plate:20},'miner'),{tools:['belt','miner','smelter'],recipes:[]}),
+  Object.assign(outpost(0,'Copper Run',"Head office wants wire as well as plate, so run two lines.",{patches:[['iron',2,3,5],['copper',8,3,5],['copper',2,13,4],['iron',8,13,4]],rocks:9},11,16,{plate:25,wire:25}),{tools:['belt','miner','smelter'],recipes:[]}),
+  Object.assign(outpost(0,'Gear Works',"Foreman: every gear eats two plates. Size the smelters to match.",{patches:[['iron',1,2,6],['iron',9,13,5],['copper',9,2,4],['quartz',1,14,3]],rocks:9},11,16,{gear:16},'assembler'),{tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear']}),
+  Object.assign(outpost(0,'Under the Ridge',"Two rock ridges cut the site. A tunnel spans up to four tiles.",{patches:[['iron',2,1,5],['copper',8,1,5],['copper',2,14,4],['iron',8,14,4],['iron',1,6,3],['copper',9,9,3]],rocks:3,ridges:[[0,4,10,4],[0,12,10,12]]},11,16,{circuit:12},'tunnel'),{tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit']}),
+  Object.assign(outpost(0,'Glassworks',"Quartz smelts at half speed, and each lens wants two glass.",{patches:[['quartz',2,13,5],['copper',9,13,4],['iron',1,2,5],['quartz',9,2,4]],rocks:10},11,16,{glass:16,lens:8},'lens'),{tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens']}),
+  outpost(0,'Sorting Line',"There's one narrow pass through the rock. Mix the belts, then sort with filters.",{hub:[4,11],patches:[['iron',2,1,6],['copper',8,1,6]],rocks:0,ridges:[[0,3,4,7],[6,3,10,7]]},11,16,{circuit:16,gear:12},'filter'),
+  outpost(0,'Framework',"Frames take plate and a gear at the same time. Keep both coming.",{patches:[['iron',1,2,6],['copper',9,2,5],['quartz',1,13,5],['copper',9,13,5],['iron',5,15,3]],rocks:10},11,16,{frame:16,lens:10},'storage'),
+  outpost(0,'Kessa Prime',"Last order from Kessa: circuits, frames and lenses, all together.",{patches:[['iron',1,1,6],['iron',9,14,5],['copper',9,1,6],['copper',1,14,5],['quartz',1,7,4],['quartz',9,8,4]],rocks:8},11,16,{circuit:20,frame:16,lens:16}),
   // ---- Vara · machines: motors, batteries, optics and the first research data (13×19, pan + zoom) ----
-  outpost(1,'Far Field','Ore at the edges. Depots save belts.',{patches:[['iron',1,0,6],['copper',9,0,5],['iron',9,15,6],['copper',1,15,4]],rocks:16},11,16,{motor:16,frame:16,circuit:12},'depot'),
-  outpost(1,'Logic Grid','Basic data, then logic data on top.',{patches:[['iron',1,2,6],['copper',9,2,5],['iron',9,13,5],['copper',1,13,5]],rocks:10},11,16,{pack2:16,motor:10,frame:10},'pack2'),
-  outpost(1,'Cold Glass','Two tiny quartz seams, far apart.',{patches:[['quartz',0,0,3],['quartz',10,15,3],['copper',9,1,5],['iron',1,14,5],['copper',1,8,3]],rocks:12},11,16,{optic:14,motor:10,frame:12},'optic'),
-  outpost(1,'The Canyon','Two thick walls. Tunnel out for glass.',{patches:[['quartz',1,1,5],['copper',9,1,5],['iron',5,1,3],['iron',1,14,5],['copper',9,14,4],['quartz',5,14,3]],rocks:4,ridges:[[0,3,10,4],[0,11,10,12]]},11,16,{battery:24,motor:16,optic:10,frame:12},'battery'),
-  outpost(1,'Thin Seams','Every patch is small. Spread out.',{patches:[['iron',1,1,3],['iron',9,14,3],['iron',1,12,3],['copper',9,1,3],['copper',5,15,3],['copper',8,4,3],['quartz',1,5,3],['quartz',9,10,3]],rocks:14},11,16,{optic:18,battery:18,motor:14,frame:12}),
-  outpost(1,'Data Spine','Logic data and motors share circuits.',{patches:[['iron',1,1,6],['copper',9,1,6],['quartz',1,14,5],['iron',9,14,5],['copper',5,15,3]],rocks:8},11,16,{pack2:24,motor:16,optic:12,frame:12}),
-  outpost(1,'Split World','Copper east, quartz west. Cross the wall.',{patches:[['iron',1,1,5],['quartz',1,14,5],['quartz',2,5,3],['copper',9,1,6],['copper',9,14,5],['iron',9,11,3]],rocks:6,ridges:[[5,0,5,5],[5,11,5,15]]},11,16,{battery:30,optic:24,motor:20,frame:14}),
-  outpost(1,'Vara Core','Everything Vara makes. Narrow gates.',{patches:[['iron',1,1,5],['copper',9,1,5],['quartz',5,1,3],['iron',9,14,5],['copper',1,14,5],['quartz',5,14,3]],rocks:8,ridges:[[0,4,3,4],[7,4,10,4],[0,11,3,11],[7,11,10,11]]},11,16,{pack2:40,optic:30,motor:30,battery:30,frame:16}),
+  outpost(1,'Far Field',"Radio from Vara: ore only at the edges. A depot saves the long haul.",{patches:[['iron',1,0,6],['copper',9,0,5],['iron',9,15,6],['copper',1,15,4]],rocks:16},11,16,{motor:16,frame:16,circuit:12},'depot'),
+  outpost(1,'Logic Grid',"The labs want Logic Data. Basic Data has to go in first.",{patches:[['iron',1,2,6],['copper',9,2,5],['iron',9,13,5],['copper',1,13,5]],rocks:10},11,16,{pack2:16,motor:10,frame:10},'pack2'),
+  outpost(1,'Cold Glass',"Two thin quartz seams, far apart. Glass will hold you up.",{patches:[['quartz',0,0,3],['quartz',10,15,3],['copper',9,1,5],['iron',1,14,5],['copper',1,8,3]],rocks:12},11,16,{optic:14,motor:10,frame:12},'optic'),
+  outpost(1,'The Canyon',"Canyon walls on both sides. Tunnel out to reach the glass.",{patches:[['quartz',1,1,5],['copper',9,1,5],['iron',5,1,3],['iron',1,14,5],['copper',9,14,4],['quartz',5,14,3]],rocks:4,ridges:[[0,3,10,4],[0,11,10,12]]},11,16,{battery:24,motor:16,optic:10,frame:12},'battery'),
+  outpost(1,'Thin Seams',"Every seam here runs thin. Spread the drills out.",{patches:[['iron',1,1,3],['iron',9,14,3],['iron',1,12,3],['copper',9,1,3],['copper',5,15,3],['copper',8,4,3],['quartz',1,5,3],['quartz',9,10,3]],rocks:14},11,16,{optic:18,battery:18,motor:14,frame:12}),
+  outpost(1,'Data Spine',"Foreman: Logic Data and motors both eat circuits. Build plenty.",{patches:[['iron',1,1,6],['copper',9,1,6],['quartz',1,14,5],['iron',9,14,5],['copper',5,15,3]],rocks:8},11,16,{pack2:24,motor:16,optic:12,frame:12}),
+  outpost(1,'Split World',"A wall splits the copper from the quartz. You'll cross it twice.",{patches:[['iron',1,1,5],['quartz',1,14,5],['quartz',2,5,3],['copper',9,1,6],['copper',9,14,5],['iron',9,11,3]],rocks:6,ridges:[[5,0,5,5],[5,11,5,15]]},11,16,{battery:30,optic:24,motor:20,frame:14}),
+  outpost(1,'Vara Core',"All of Vara's output, through narrow gates. Plan the crossings first.",{patches:[['iron',1,1,5],['copper',9,1,5],['quartz',5,1,3],['iron',9,14,5],['copper',1,14,5],['quartz',5,14,3]],rocks:8,ridges:[[0,4,3,4],[7,4,10,4],[0,11,3,11],[7,11,10,11]]},11,16,{pack2:40,optic:30,motor:30,battery:30,frame:16}),
   // ---- Halcyon · automation: drones, robots, top research (16×24) ----
-  outpost(2,'Frost Shelf','Ice floes everywhere. Drones first.',{rocks:26,patches:[['iron',1,1,7],['copper',11,1,6],['iron',11,17,7],['copper',1,17,6],['quartz',6,0,4]]},13,19,{drone:14,optic:24,pack2:24,battery:20},'drone'),
-  outpost(2,'Glass Crater','A crater wall. Quartz waits outside.',{rocks:6,ridges:ring(6.5,10.5,5.3,[0,Math.PI]),patches:[['quartz',0,0,7],['quartz',12,19,7],['copper',12,0,5],['iron',0,19,6],['iron',6,1,4]]},13,20,{robot:12,drone:10,battery:30,motor:20},'robot'),
-  outpost(2,'Redwater','A rock river. Tunnel to the far bank.',{rocks:8,ridges:[[0,14,4,15],[5,15,9,16],[10,14,13,15]],patches:[['iron',1,1,6],['copper',12,1,6],['quartz',1,19,6],['iron',12,19,6],['copper',6,19,4]]},14,21,{pack3:12,drone:10,optic:20},'pack3'),
-  outpost(2,'Archipelago','Islands of rock. Weave between them.',{rocks:34,ridges:[[2,5,3,6],[9,4,10,5],[1,14,2,15],[11,15,12,16],[5,17,6,18],[7,2,8,3]],patches:[['iron',0,0,6],['copper',13,0,6],['quartz',0,21,6],['iron',13,21,6],['copper',6,21,4]]},14,22,{drone:20,robot:10,motor:30,frame:24}),
-  outpost(2,'Fault Lines','Four faults, one gap each.',{rocks:8,ridges:[[0,4,11,4],[13,4,14,4],[0,7,1,7],[3,7,14,7],[0,15,11,15],[13,15,14,15],[0,18,1,18],[3,18,14,18]],patches:[['iron',1,1,6],['copper',13,1,6],['quartz',7,5,3],['quartz',1,21,6],['iron',13,21,6],['copper',7,16,3]]},15,23,{robot:18,drone:16,pack3:8}),
-  outpost(2,'Labyrinth','Corridors. Plan the long way round.',{rocks:6,ridges:[[3,0,3,18],[12,5,12,23],[4,4,10,4],[5,19,11,19]],patches:[['iron',0,0,7],['copper',15,23,7],['quartz',0,23,5],['iron',15,0,5],['copper',7,1,4],['quartz',8,22,4]]},16,24,{pack3:20,robot:16,drone:12}),
-  outpost(2,'Twin Basins','Two basins meet at the hub.',{rocks:12,ridges:[[8,0,8,9],[8,16,8,25]],patches:[['iron',1,1,7],['quartz',1,24,7],['copper',3,6,3],['copper',15,1,7],['iron',15,24,7],['quartz',13,19,3]]},17,26,{robot:28,drone:28,pack3:12}),
-  outpost(2,'Halcyon Heart','Crater, river and fault. Everything.',{rocks:10,ridges:ring(8.5,12.5,5.2,[Math.PI/2,-Math.PI/2]).concat([[0,18,5,19],[6,19,10,20],[11,18,15,19],[0,3,12,3],[14,3,15,3]]),patches:[['iron',0,0,6],['copper',15,0,6],['quartz',0,23,6],['iron',15,23,6],['copper',7,22,4],['quartz',7,1,4]]},16,24,{robot:44,drone:44,pack3:30}),
+  outpost(2,'Frost Shelf',"Ice floes everywhere. The first drones come off this line.",{rocks:26,patches:[['iron',1,1,7],['copper',11,1,6],['iron',11,17,7],['copper',1,17,6],['quartz',6,0,4]]},13,19,{drone:14,optic:24,pack2:24,battery:20},'drone'),
+  outpost(2,'Glass Crater',"The crater rim runs all the way round, and the quartz is outside it.",{rocks:6,ridges:ring(6.5,10.5,5.3,[0,Math.PI]),patches:[['quartz',0,0,7],['quartz',12,19,7],['copper',12,0,5],['iron',0,19,6],['iron',6,1,4]]},13,20,{robot:12,drone:10,battery:30,motor:20},'robot'),
+  outpost(2,'Redwater',"A river of rock cuts the site. Tunnel to the far bank.",{rocks:8,ridges:[[0,14,4,15],[5,15,9,16],[10,14,13,15]],patches:[['iron',1,1,6],['copper',12,1,6],['quartz',1,19,6],['iron',12,19,6],['copper',6,19,4]]},14,21,{pack3:12,drone:10,optic:20},'pack3'),
+  outpost(2,'Archipelago',"Rock islands all over. Weave the belts between them.",{rocks:34,ridges:[[2,5,3,6],[9,4,10,5],[1,14,2,15],[11,15,12,16],[5,17,6,18],[7,2,8,3]],patches:[['iron',0,0,6],['copper',13,0,6],['quartz',0,21,6],['iron',13,21,6],['copper',6,21,4]]},14,22,{drone:20,robot:10,motor:30,frame:24}),
+  outpost(2,'Fault Lines',"Survey: four fault lines, one gap in each.",{rocks:8,ridges:[[0,4,11,4],[13,4,14,4],[0,7,1,7],[3,7,14,7],[0,15,11,15],[13,15,14,15],[0,18,1,18],[3,18,14,18]],patches:[['iron',1,1,6],['copper',13,1,6],['quartz',7,5,3],['quartz',1,21,6],['iron',13,21,6],['copper',7,16,3]]},15,23,{robot:18,drone:16,pack3:8}),
+  outpost(2,'Labyrinth',"Corridors everywhere. The short way is never open.",{rocks:6,ridges:[[3,0,3,18],[12,5,12,23],[4,4,10,4],[5,19,11,19]],patches:[['iron',0,0,7],['copper',15,23,7],['quartz',0,23,5],['iron',15,0,5],['copper',7,1,4],['quartz',8,22,4]]},16,24,{pack3:20,robot:16,drone:12}),
+  outpost(2,'Twin Basins',"Two basins meet at the hub. Feed it from both sides.",{rocks:12,ridges:[[8,0,8,9],[8,16,8,25]],patches:[['iron',1,1,7],['quartz',1,24,7],['copper',3,6,3],['copper',15,1,7],['iron',15,24,7],['quartz',13,19,3]]},17,26,{robot:28,drone:28,pack3:12}),
+  outpost(2,'Halcyon Heart',"Crater, river and faults: the whole of Halcyon at once.",{rocks:10,ridges:ring(8.5,12.5,5.2,[Math.PI/2,-Math.PI/2]).concat([[0,18,5,19],[6,19,10,20],[11,18,15,19],[0,3,12,3],[14,3,15,3]]),patches:[['iron',0,0,6],['copper',15,0,6],['quartz',0,23,6],['iron',15,23,6],['copper',7,22,4],['quartz',7,1,4]]},16,24,{robot:44,drone:44,pack3:30}),
 ];
 const REC_V=4; // records from before the three-world campaign still count as cleared (1 star); new runs are stamped v:4
 // Par = a clean build: one final machine per goal at full speed, every input machine sized by ratio.
@@ -211,7 +212,7 @@ const PAL={};
   for(const k of ['world-void','world-ground','world-ground-2','world-grid','world-rock','world-rock-edge','ore-iron','ore-copper','ore-quartz','belt','belt-rail','belt-chev',
     'm-drill','m-drill-edge','m-smelt','m-smelt-edge','m-asm','m-asm-edge','m-split','m-split-edge','m-store','m-store-edge','m-tunnel','hub','fog',
     'accent','accent-2','good','bad','warn','filter','info','text-1','text-2','text-3','surface-1','surface-3','line-2'])PAL[k]=cs.getPropertyValue('--'+k).trim();})();
-const FONT_DISPLAY='"Chakra Petch",sans-serif',FONT_UI='Inter,sans-serif';
+const FONT_DISPLAY='"Chakra Petch",sans-serif',FONT_UI='Barlow,sans-serif';
 
 // ---------- item categories + icons ----------
 // shape = category, fill = item color, one dark interior detail (see design skill §6)
@@ -1035,8 +1036,8 @@ function selStatus(b){
     case 'miner':return b.outQ.length?['bad',`${G('jam')}Jammed`]:['good',busy];
     case 'smelter':return b.outQ.length>=2?['bad',`${G('jam')}Jammed`]:b.cur?['good',busy]:['warn',`${G('warn')}No ore`];
     case 'assembler':{if(b.outQ.length>=2)return['bad',`${G('jam')}Jammed`];if(b.working)return['good',busy];
-      const miss=Object.entries(RECIPES[b.recipe].in).find(([k,n])=>(b.inv[k]||0)<n);return ['warn',`Needs ${miss?itemImg(miss[0]).replace('<img','<img style="width:14px;height:14px"'):''}`];}
-    case 'storage':return [b.store.length>=STORE_CAP?'bad':'',`${G('grid')}${b.store.length}/${STORE_CAP}`];
+      const miss=Object.entries(RECIPES[b.recipe].in).find(([k,n])=>(b.inv[k]||0)<n);return ['warn',`Needs ${miss?itemImg(miss[0],'ic16'):''}`];}
+    case 'storage':return [b.store.length>=STORE_CAP?'bad':'',`${G('crate')}${b.store.length}/${STORE_CAP}`];
     case 'lab':{const n=Object.values(b.packs).reduce((a,v)=>a+v,0);return !S.resActive?['warn',`${G('flask')}No research`]:b.timer>0?['good',`${G('flask')}${Math.round(resProgress(S.resActive)*100)}%`]:['warn',`${G('warn')}Needs packs`];}
     case 'belt':return ['',`${b.items.length} item${b.items.length===1?'':'s'}`];
     case 'tunnel':return b.role==='out'?['','Exit']:b.partner?['good',`${G('check')}Linked`]:['bad',`${G('warn')}No exit`];
@@ -1054,7 +1055,7 @@ function detailHTML(b){
   const n=t=>ITEMS[t].name,am=machMult();
   switch(b.type){
     case 'miner':return `${itemImg(b.ore,'')} <b>${f1(60/MINER_TIME*minerMult())}</b> ore/min max`;
-    case 'smelter':return b.cur?`${itemImg(SMELT[b.cur].out)} <b>${f1(60/SMELT[b.cur].time*am)}</b>/min max${feedHTML(SMELT[b.cur].out)}`:`Queue ${b.inQ.length}/4 · plate & wire 60/min, glass 30/min`;
+    case 'smelter':return b.cur?`${itemImg(SMELT[b.cur].out)} <b>${f1(60/SMELT[b.cur].time*am)}</b>/min max${feedHTML(SMELT[b.cur].out)}`:`Queue ${b.inQ.length}/4<div>Plate, wire 60/min. Glass 30/min.</div>`;
     case 'assembler':{const r=RECIPES[b.recipe];return `${itemImg(b.recipe)} <b>${f1(60/r.time*am)}</b>/min max<div class="pop-row">${Object.entries(r.in).map(([k,v])=>`${itemImg(k)} ${b.inv[k]||0}/${v}`).join(' &nbsp; ')}</div>${feedHTML(b.recipe)}`;}
     case 'lab':{const e=Object.entries(b.packs).filter(([k,n])=>n>0);return (e.length?`<div class="pop-row">${e.map(([k,v])=>`${itemImg(k)} ${v}`).join(' &nbsp; ')}</div>`:'Empty')+(S.resActive?'':'<div>Pick a project in the book</div>');}
     case 'storage':{const c={};for(const t of b.store)c[t]=(c[t]||0)+1;return Object.keys(c).length?`<div class="pop-row">${Object.entries(c).map(([k,v])=>`${itemImg(k)} ${v}`).join(' &nbsp; ')}</div>`:'Empty';}
@@ -1064,7 +1065,7 @@ function detailHTML(b){
 }
 function recipeChip(rec,onClick){const b=UI.h(`<button class="chip">${itemImg(rec)}<span>${ITEMS[rec].name}</span>${G('down','glyph glyph--sm')}</button>`);b.onclick=onClick;return b;}
 function sidesChip(filters,onClick){
-  const set=filters.map((f,d)=>f?itemImg(f).replace('<img','<img style="width:18px;height:18px"'):'').filter(Boolean);
+  const set=filters.map((f,d)=>f?itemImg(f,'ic16'):'').filter(Boolean);
   const b=UI.h(`<button class="chip${set.length?' chip--filter':''}">${set.length?set.join(''):`${G('any','glyph glyph--sm')}<span>Even split</span>`}${G('down','glyph glyph--sm')}</button>`);
   b.onclick=onClick;return b;
 }
@@ -1163,7 +1164,7 @@ function openSplitEditor(b){
   }
   drawCross();drawPick();
   body.append(cross,pick);
-  if(b){const row=UI.h(`<button class="row" style="border-radius:var(--r-md)">${G('sparkle')}<span class="row__label">Use for new splitters</span><span class="switch"></span></button>`);
+  if(b){const row=UI.h(`<button class="row">${G('tag')}<span class="row__label">Use for new splitters</span><span class="switch"></span></button>`);
     row.onclick=()=>{saveDefault=!saveDefault;row.querySelector('.switch').classList.toggle('is-on',saveDefault);UI.sound('tick');};body.append(row);}
   const foot=UI.h(`<div style="display:contents"><button class="btn btn--secondary">${G('reset')}<span>Reset</span></button><button class="btn btn--primary">${G('check')}<span>Done</span></button></div>`);
   const [bReset,bDone]=foot.querySelectorAll('button');
@@ -1182,11 +1183,11 @@ function ratesHTML(){
   const pl=(v,w)=>`${f1(v)} ${w}${f1(v)===1?'':'s'}`;
   let h=`<div class="kv"><span class="chip chip--ghost"><img alt="" src="${toolIcon('miner')}">${f1(drill)}/min</span><span class="chip chip--ghost"><img alt="" src="${toolIcon('belt')}">${f1(belt)}/min</span></div><div class="rows">`;
   for(const k in SMELT){const s=SMELT[k],r=60/s.time*am;
-    h+=`<div class="row" style="cursor:default">${itemImg(k).replace('<img','<img style="width:24px;height:24px"')}${G('chev','glyph glyph--sm')}${itemImg(s.out).replace('<img','<img style="width:24px;height:24px"')}<span class="row__label">${ITEMS[s.out].name}<small>${pl(r/drill,'drill')} per smelter</small></span><span class="row__trail">${f1(r)}/min</span></div>`;}
+    h+=`<div class="row" style="cursor:default">${itemImg(k,'ic24')}${G('chev','glyph glyph--sm')}${itemImg(s.out,'ic24')}<span class="row__label">${ITEMS[s.out].name}<small>${pl(r/drill,'drill')} per smelter</small></span><span class="row__trail">${f1(r)}/min</span></div>`;}
   const book=S.mode!=='shift'?S.recipes:ALL_RECIPES;
   for(const k of book){const r=RECIPES[k],per=60/r.time*am;
     const needs=Object.entries(r.in).map(([i,n])=>{const q=n*per;return SMELT_OF[i]?pl(q/(60/SMELT[SMELT_OF[i]].time*am),'smelter'):pl(q/(60/RECIPES[i].time*am),ITEMS[i].name.toLowerCase());}).join(' + ');
-    h+=`<div class="row" style="cursor:default;min-height:60px"><span class="cell ins" style="background:none;min-height:0;padding:0;animation:none;flex-direction:row;gap:2px">${recipeInputs(k).replace(/<img /g,'<img style="width:20px;height:20px" ')}</span>${G('chev','glyph glyph--sm')}${itemImg(k).replace('<img','<img style="width:26px;height:26px"')}<span class="row__label">${ITEMS[k].name}<small>${needs}</small></span><span class="row__trail">${f1(per)}/min</span></div>`;}
+    h+=`<div class="row" style="cursor:default;min-height:60px"><span class="cell ins" style="background:none;min-height:0;padding:0;animation:none;flex-direction:row;gap:2px">${recipeInputs(k).replace(/<img /g,'<img style="width:20px;height:20px" ')}</span>${G('chev','glyph glyph--sm')}${itemImg(k,'ic28')}<span class="row__label">${ITEMS[k].name}<small>${needs}</small></span><span class="row__trail">${f1(per)}/min</span></div>`;}
   return h+'</div>';
 }
 function costChips(c,got){return `<span class="kv">${Object.entries(c).map(([k,n])=>`<span class="bundle">${itemImg(k)}${got?(got[k]||0)+'/':''}${n}</span>`).join('')}</span>`;}
@@ -1195,7 +1196,7 @@ function upgradesHTML(){
   return '<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
     return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name} <span class="lvl-tag">Lv ${lv}</span><small>${costChips(c,act?a.got:null)}</small></span>
       ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Research</button>`}</div>`;}).join('')+'</div>'
-    +(S.bs.some(b=>b.type==='lab')?'':`<p class="lede" style="text-align:center">${G('flask','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px"')} Build a Lab and feed it data packs</p>`);
+    +(S.bs.some(b=>b.type==='lab')?'':`<p class="lede" style="text-align:center">${G('flask','glyph glyph--sm glyph--inline')} Build a Lab and feed it data packs</p>`);
 }
 function resArt(id){if(id.startsWith('up:'))return toolIcon({belt:'belt',miner:'miner',machine:'assembler'}[id.slice(3)]);return ITEMS[id]?ICON[id]:id==='quartz'?ICON.glass:BCOST[id]?toolIcon(id):ICON.gear;}
 function resState(x){return S.res.has(x.id)?'done':S.resActive&&S.resActive.id===x.id?'active':x.req.every(q=>S.res.has(q))?'open':'locked';}
@@ -1220,8 +1221,8 @@ function researchDetailHTML(id){
   let act='';
   if(st==='open')act=busy?`<button class="btn btn--secondary btn--block" disabled>${G('flask')}<span>One project at a time</span></button>`
     :`<button class="btn btn--primary btn--block" data-start="${x.id}">${G('flask')}<span>Research</span></button>`;
-  else if(st==='locked')act=`<div class="lede">${G('lock','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px"')} Needs ${x.req.filter(q=>!S.res.has(q)).map(q=>RESEARCH.find(y=>y.id===q).name).join(' + ')}</div>`;
-  else if(st==='active')act=`<div class="lede">${G('flask','glyph glyph--sm').replace('<svg','<svg style="display:inline;vertical-align:-3px;color:var(--info)"')} ${labs?`Feed packs into your ${labs} lab${labs>1?'s':''}`:'Build a Lab and feed it packs'}</div>`;
+  else if(st==='locked')act=`<div class="lede">${G('lock','glyph glyph--sm glyph--inline')} Needs ${x.req.filter(q=>!S.res.has(q)).map(q=>RESEARCH.find(y=>y.id===q).name).join(' + ')}</div>`;
+  else if(st==='active')act=`<div class="lede">${G('flask','glyph glyph--sm glyph--inline glyph--info')} ${labs?`Feed packs into your ${labs} lab${labs>1?'s':''}`:'Build a Lab and feed it packs'}</div>`;
   return `<div class="rdetail fade-in"><div class="rdetail__head"><img alt="" src="${resArt(x.id)}"><div><b>${x.name}</b><small>${x.desc}</small></div>
     <span class="status-pill${st==='done'?' status-pill--good':st==='active'?' status-pill--warn':''}">${st==='done'?G('check')+'Done':st==='active'?Math.round(resProgress(a)*100)+'%':st==='locked'?G('lock')+'Locked':'Ready'}</span></div>
     <div class="need-list">${needs}</div>${act}</div>`;
@@ -1254,7 +1255,7 @@ function planHTML(item,rate,counts){
       <span class="plan-row__m"><img alt="" src="${toolIcon(m,m==='assembler'?n.item:'')}">${counts?`<b>×${c}</b>`:''}</span></div>`+n.kids.map(k=>row(k,d+1)).join('');};
   const tree=row(planFor(item,rate),0);
   if(!counts)return `<div class="plan">${tree}</div>`;
-  const chips=Object.entries(tot).map(([k,v])=>{const [m,ore]=k.split(':');return `<span class="chip chip--ghost"><img alt="" src="${toolIcon(m)}">${ore?itemImg(ore).replace('<img','<img style="width:16px;height:16px"'):''}×${Math.ceil(v-1e-6)}</span>`;}).join('');
+  const chips=Object.entries(tot).map(([k,v])=>{const [m,ore]=k.split(':');return `<span class="chip chip--ghost"><img alt="" src="${toolIcon(m)}">${ore?itemImg(ore,'ic16'):''}×${Math.ceil(v-1e-6)}</span>`;}).join('');
   return `<div class="plan">${tree}</div><div class="kv">${chips}</div>`;
 }
 function plannerItems(){
@@ -1278,7 +1279,7 @@ function stockHTML(){
   const cell=k=>`<div class="cell cell--static"><img alt="" src="${ICON[k]}"><span>${ITEMS[k].name}</span><b class="cell__n">${fmtN(S.stock[k]||0)}</b></div>`;
   return CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
     return `<div class="picker__group"><div class="picker__head"><i style="background:${c.color};border-radius:${c.shape==='round'?'50%':'2px'}"></i>${c.name}</div><div class="picker__grid">${ids.map(cell).join('')}</div></div>`;}).join('')
-    +`<div class="section-label">${G('grid','glyph glyph--sm')}Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
+    +`<div class="section-label">Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
 }
 function openBook(){
   const tail=plannerOn()?[{id:'plan',label:'Planner'}]:[{id:'rates',label:'Rates'}];
@@ -1304,7 +1305,7 @@ function openBook(){
 
 // ---------- goals sheet ----------
 function goalRow(item,mid,trail,rate,rateLbl,open){
-  return `<div class="goal-item${open?' is-open':''}"><button class="row goal-item__head">${itemImg(item).replace('<img','<img style="width:28px;height:28px"')}<span class="row__label">${mid}</span><span class="row__trail">${trail}</span>${G('down','glyph glyph--sm goal-item__chev')}</button>
+  return `<div class="goal-item${open?' is-open':''}"><button class="row goal-item__head">${itemImg(item,'ic28')}<span class="row__label">${mid}</span><span class="row__trail">${trail}</span>${G('down','glyph glyph--sm goal-item__chev')}</button>
     <div class="goal-item__tree">${plannerOn()?`<div class="plan-note">${G('target','glyph glyph--sm')}<span>${rateLbl}</span><b>${f1(rate)}/min</b></div>`:`<div class="plan-note">${G('grid','glyph glyph--sm')}<span>Recipe</span></div>`}${planHTML(item,plannerOn()?rate:1,plannerOn())}</div></div>`;
 }
 function openGoals(){
@@ -1312,30 +1313,30 @@ function openGoals(){
   let title='Goals',sub='';const bar=(p,c)=>`<div class="bar ${c||''}" style="margin-top:6px"><i style="width:${Math.min(1,p)*100}%"></i></div>`;
   let rows=[];
   if(S.mode==='camp'){const L=LEVELS[S.level];title=L.name;sub=`Outpost ${S.level+1}`;
-    body.append(UI.h(`<div class="quote">${G('flag')}<span>${L.brief}</span></div>`));
-    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}${bar(o.got/o.qty,o.got>=o.qty?'bar--good':'')}`,`${o.got}/${o.qty}`,o.qty/(L.par.time/60),`For ★ ${L.par.time}s`));
-  }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()} · next in ${fmtT(S.nextOrder)}`;
-    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name} · ${o.got}/${o.qty}${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
+    body.append(UI.h(`<div class="quote">${G('radio')}<span>${L.brief}</span></div>`));
+    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}${bar(o.got/o.qty,o.got>=o.qty?'bar--good':'')}`,`${o.got}/${o.qty}`,o.qty/(L.par.time/60),`For ${G('star','glyph glyph--sm glyph--inline')} ${L.par.time}s`));
+  }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()}<span class="meta">${G('clock','glyph glyph--sm glyph--inline')} ${fmtT(S.nextOrder)}</span>`;
+    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
   }else{title='Kessa Station';const m=MILESTONES[S.ms];sub=`Milestone ${Math.min(S.ms+1,MILESTONES.length)} of ${MILESTONES.length}`;
-    body.append(UI.h(`<div class="quote">${G('flag')}<span>${S.msg}</span></div>`));
+    body.append(UI.h(`<div class="quote">${G('radio')}<span>${S.msg}</span></div>`));
     if(m)rows.push(goalRow(m.item,`Ship ${m.n} ${ITEMS[m.item].name}${bar((S.shipped[m.item]||0)/m.n)}`,`<span class="kv">${bundleHTML(m.bonus)}</span>`,20,'Steady line'));
-    rows=rows.concat(S.contracts.map(o=>goalRow(o.item,`${ITEMS[o.item].name} · ${o.got}/${o.qty}${bar(o.left/o.total,'bar--time')}`,`<span class="kv">${bundleHTML(o.bonus)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time')));
+    rows=rows.concat(S.contracts.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,'bar--time')}`,`<span class="kv">${bundleHTML(o.bonus)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time')));
   }
   rows=rows.map((h,i)=>i===0?h.replace('class="goal-item"','class="goal-item is-open"'):h);
   const list=UI.h(`<div class="goal-list">${rows.join('')}</div>`);
   list.querySelectorAll('.goal-item__head').forEach(b=>b.onclick=()=>{b.parentElement.classList.toggle('is-open');UI.sound('tick');});
   body.append(list);
   if(S.mode==='camp'){const L=LEVELS[S.level];body.append(UI.h(`<div class="tile-grid">${parTiles(L,loadCamp()[S.level],{t:S.time,c:buildCost()})}</div>`));}
-  if(S.mode!=='camp'&&S.resActive)body.append(UI.h(`<div class="rdetail"><div class="rdetail__head"><img alt="" src="${resArt(S.resActive.id)}"><div><b>${S.resActive.id.startsWith('up:')?UPG.find(u=>'up:'+u.id===S.resActive.id).name:RESEARCH.find(x=>x.id===S.resActive.id).name}</b><small>Research · feed labs</small></div><span class="status-pill status-pill--warn">${Math.round(resProgress(S.resActive)*100)}%</span></div>${costChips(resCost(S.resActive.id),S.resActive.got)}</div>`));
-  if(S.mode==='shift')body.append(UI.h(`<div class="tile-grid"><div class="stat-tile"><span class="k">${G('flag')}Misses left</span><span class="v">${S.maxStrikes-S.strikes}<small>of ${S.maxStrikes}</small></span></div><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${S.completed}</span></div></div>`));
+  if(S.mode!=='camp'&&S.resActive)body.append(UI.h(`<div class="rdetail"><div class="rdetail__head"><img alt="" src="${resArt(S.resActive.id)}"><div><b>${S.resActive.id.startsWith('up:')?UPG.find(u=>'up:'+u.id===S.resActive.id).name:RESEARCH.find(x=>x.id===S.resActive.id).name}</b><small>Research, fed by labs</small></div><span class="status-pill status-pill--warn">${Math.round(resProgress(S.resActive)*100)}%</span></div>${costChips(resCost(S.resActive.id),S.resActive.got)}</div>`));
+  if(S.mode==='shift')body.append(UI.h(`<div class="tile-grid"><div class="stat-tile"><span class="k">${G('warn')}Misses left</span><span class="v">${S.maxStrikes-S.strikes}<small>of ${S.maxStrikes}</small></span></div><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${S.completed}</span></div></div>`));
   UI.sheet({title,sub,body,size:'full'});
 }
 // the two star tiles. Briefing: each par with your best. Live (goals sheet, win): this run against the par.
 function parTiles(L,rec,run){
-  const one=(k,glyph,label,par,fmt)=>{const best=rec&&rec[k]!=null?rec[k]:null,now=run&&run[k],hit=run?now<=par:best!=null&&best<=par;
+  const one=(k,glyph,label,par,fmt)=>{const best=rec&&rec[k]!=null?rec[k]:null,now=run&&run[k],hit=run?!!run.win&&now<=par:best!=null&&best<=par;
     const note=best==null?'':run&&run.win?(now<best?'best':''):'best '+fmt(best);
     return `<div class="stat-tile${hit?' is-hit':''}"><span class="k">${G(hit&&run?'check':'star')}${G(glyph)}${run?(k==='t'?par+'s':par)+' par':label}</span><span class="v">${fmt(run?now:par)}${note?`<small>${note}</small>`:''}</span></div>`;};
-  return one('t','clock','Time par',L.par.time,v=>run?fmtS(v):v+'s')+one('c','grid','Parts par',L.par.cost,v=>String(v));
+  return one('t','clock','Time par',L.par.time,v=>run?fmtS(v):v+'s')+one('c','nut','Parts par',L.par.cost,v=>String(v));
 }
 
 // ---------- HUD ----------
@@ -1350,15 +1351,15 @@ function updateHud(){
   if(S.mode==='camp'){const L=LEVELS[S.level];
     h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small>`,o.got/o.qty,o.got>=o.qty?'is-done':'')).join('');
     const tH=S.time<=L.par.time,cH=buildCost()<=L.par.cost;
-    h+=`<button class="goal goal--ghost goal--stack"><span class="${tH?'hit':''}">${G('clock','glyph glyph--sm')}${fmtS(S.time)}<small>/${L.par.time}s</small></span><span class="${cH?'hit':''}">${G('grid','glyph glyph--sm')}${buildCost()}<small>/${L.par.cost}</small></span></button>`;
+    h+=`<button class="goal goal--ghost goal--stack"><span class="${tH?'hit':''}">${G('clock','glyph glyph--sm')}${fmtS(S.time)}<small>/${L.par.time}s</small></span><span class="${cH?'hit':''}">${G('nut','glyph glyph--sm')}${buildCost()}<small>/${L.par.cost}</small></span></button>`;
   }else if(S.mode==='shift'){
-    h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty} · ${fmtT(o.left)}</small>`,o.got/o.qty,o.left<20?'is-urgent':'')).join('');
+    h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small><small class="meta">${fmtT(o.left)}</small>`,o.got/o.qty,o.left<20?'is-urgent':'')).join('');
     h+=ghostChip([0,1,2].map(i=>`<span style="width:8px;height:8px;border-radius:2px;background:${i<S.maxStrikes-S.strikes?'var(--good)':'var(--bad)'}"></span>`).join(''));
   }
   if(S.mode!=='camp'&&S.resActive)h+=goalChip(`<span style="position:relative;display:grid"><img alt="" src="${resArt(S.resActive.id)}"><span style="position:absolute;right:-5px;bottom:-5px;color:var(--info)">${G('flask','glyph glyph--sm')}</span></span>`,`${Math.round(resProgress(S.resActive)*100)}<small>%</small>`,resProgress(S.resActive),'goal--res');
   if(S.mode==='lh'){const m=MILESTONES[S.ms];
     if(m)h+=goalChip(`<span style="position:relative;display:grid">${itemImg(m.item)}<span style="position:absolute;right:-5px;bottom:-5px;color:var(--accent)">${G('trophy','glyph glyph--sm')}</span></span>`,`${Math.min(m.n,S.shipped[m.item]||0)}<small>/${m.n}</small>`,Math.min(1,(S.shipped[m.item]||0)/m.n));
-    h+=S.contracts.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty} · ${fmtT(o.left)}</small>`,o.got/o.qty,o.left<30?'is-urgent':'')).join('');
+    h+=S.contracts.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small><small class="meta">${fmtT(o.left)}</small>`,o.got/o.qty,o.left<30?'is-urgent':'')).join('');
   }
   const g=$('goals');
   if(g._h!==h){g._h=h;g.innerHTML=h;g.querySelectorAll('button').forEach(b=>b.onclick=openGoals);}
@@ -1625,20 +1626,20 @@ function startGame(fn,paused){fn();S.started=true;hideScreen();UI.closeAll();S.p
 
 function showMenu(){
   if(S&&S.mode==='lh')lhSave();
-  const camp=loadCamp(),done=LEVELS.filter((_,i)=>camp[i]).length,lh=lhLoad();
+  const camp=loadCamp(),done=LEVELS.filter((_,i)=>camp[i]).length,lh=lhLoad(),best=bestShift(),nextJob=LEVELS.find((_,i)=>!camp[i]&&unlocked(i));
   const el=UI.h(`<div class="screen" role="main">
     <div class="screen__body">
-      <div class="hero"><div class="logo">Through<span>put</span></div><div class="tagline">Build lines. Ship parts.</div></div>
-      <button class="mode" id="mCamp" style="animation-delay:40ms"><span class="mode__art">${G('map')}</span><span class="mode__txt"><b>Outposts</b><span>${G('star')}${totalStars()}/${LEVELS.length*3} · ${done}/${LEVELS.length} online</span></span>${G('chev','glyph chev')}</button>
-      <button class="mode" id="mShift" style="animation-delay:90ms"><span class="mode__art">${G('bolt')}</span><span class="mode__txt"><b>Quick Shift</b><span>${G('trophy')}Best ${bestShift()} orders</span></span>${G('chev','glyph chev')}</button>
-      <button class="mode" id="mLong" style="animation-delay:140ms"><span class="mode__art">${G('station')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}milestone ${Math.min(lh.ms+1,MILESTONES.length)}/${MILESTONES.length}`:`${G('sparkle')}New station`}</span></span>${G('chev','glyph chev')}</button>
-      <div style="display:flex;justify-content:center;gap:var(--s2);margin-top:auto;padding-top:var(--s5)">
+      <div class="hero"><div class="logo">Through<span>put</span></div><canvas class="line-strip" width="800" height="120" aria-hidden="true"></canvas></div>
+      <button class="mode" id="mCamp"><span class="mode__art">${G('map')}</span><span class="mode__txt"><b>Outposts</b><span>${done?`${G('star')}${totalStars()}/${LEVELS.length*3}<span class="meta">${nextJob?`Next: ${nextJob.name}`:`All ${LEVELS.length} online`}</span>`:`Next job: ${nextJob.name}`}</span></span></button>
+      <button class="mode" id="mShift"><span class="mode__art">${G('bolt')}</span><span class="mode__txt"><b>Quick Shift</b><span>${best?`${G('trophy')}Best shift: ${best} orders`:'Orders until you miss three'}</span></span></button>
+      <button class="mode" id="mLong"><span class="mode__art">${G('station')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button>
+      <div class="menu-foot">
         ${S&&S.started?`<button class="btn btn--secondary" id="mBack">${G('play')}<span>Resume</span></button>`:''}
-        <button class="icon-btn icon-btn--lg icon-btn--solid" id="mHelp" aria-label="How to play">${G('help')}</button>
+        <button class="icon-btn icon-btn--lg icon-btn--solid" id="mHelp" aria-label="Operator manual">${G('help')}</button>
         <button class="icon-btn icon-btn--lg icon-btn--solid" id="mSet" aria-label="Settings">${G('settings')}</button>
       </div>
     </div></div>`);
-  showScreen(el);
+  showScreen(el);runStrip(el.querySelector('.line-strip'));
   el.querySelector('#mCamp').onclick=()=>{UI.sound('tick');showLevels();};
   el.querySelector('#mShift').onclick=()=>{UI.sound('confirm');startGame(newShift,false);};
   el.querySelector('#mLong').onclick=()=>{UI.sound('confirm');startLongHaul();};
@@ -1646,10 +1647,28 @@ function showMenu(){
   el.querySelector('#mSet').onclick=()=>showSettings();
   const back=el.querySelector('#mBack');if(back)back.onclick=()=>{hideScreen();S.paused=false;updateUI();};
 }
+// the title screen shows a running line drawn with the real machine art: drill, smelter, assembler, hub
+function runStrip(cv2){
+  if(!cv2)return;const c=cv2.getContext('2d'),N=10,sc=cv2.width/(N*T);
+  const mk=(type,x,extra)=>Object.assign({type,x,y:0,dir:0,outQ:[],inQ:[],inv:{},recipe:'gear',filters:[null,null,null,null],ore:'ironOre',timer:0,item:null,role:'in',partner:1,store:[],items:[]},extra||{});
+  const line=[mk('miner',0),mk('belt',1),mk('belt',2),mk('smelter',3,{cur:'ironOre'}),mk('belt',4),mk('belt',5),mk('assembler',6),mk('belt',7),mk('belt',8)];
+  const carry={1:'ironOre',2:'ironOre',4:'plate',5:'plate',7:'gear',8:'gear'};
+  const draw=now=>{
+    const t=now/1000;c.setTransform(sc,0,0,sc,0,0);c.translate(0,(cv2.height/sc-T)/2);
+    for(let x=0;x<N;x++){c.fillStyle=x%2?PAL['world-ground']:PAL['world-ground-2'];c.fillRect(x*T,-T,T,3*T);}
+    c.fillStyle=PAL['ore-iron'];c.fillRect(1,1,T-2,T-2);
+    for(const b of line){c.save();drawBuilding(c,b,t,true);c.restore();}
+    for(const x in carry)for(const k of [0,.5]){const u=(t*2+k)%1;drawItem(c,carry[x],(+x+u)*T,T/2,7);}
+    plate(c,9*T,0,PAL.hub,PAL.accent);c.save();rr(c,9*T+6,6,T-12,T-12,4);c.clip();c.strokeStyle='rgba(242,193,46,.35)';c.lineWidth=5;
+    for(let k=-2;k<4;k++){c.beginPath();c.moveTo(9*T+k*12,0);c.lineTo(9*T+k*12+T,T);c.stroke();}c.restore();
+  };
+  if(UI.reduced()){draw(0);return;}
+  const loop=now=>{if(!cv2.isConnected||!screenEl||!screenEl.contains(cv2))return;draw(now);requestAnimationFrame(loop);};requestAnimationFrame(loop);
+}
 function settingsRows(){
   const rows=UI.h(`<div class="rows">
     <button class="row" data-k="sound">${G(UI.muted?'mute':'sound')}<span class="row__label">Sound</span><span class="switch${UI.muted?'':' is-on'}"></span></button>
-    <button class="row" data-k="msfx">${G('bolt')}<span class="row__label">Machine sounds<small>Hum, drills, presses</small></span><span class="switch${UI.machineSounds?' is-on':''}"></span></button>
+    <button class="row" data-k="msfx"><img alt="" src="${toolIcon('miner')}"><span class="row__label">Machine sounds<small>Hum, drills, presses</small></span><span class="switch${UI.machineSounds?' is-on':''}"></span></button>
     <button class="row" data-k="motion">${G('motion')}<span class="row__label">Reduce motion</span><span class="switch${UI.reduced()?' is-on':''}"></span></button>
     <button class="row" data-k="plan">${G('grid')}<span class="row__label">Planner<small>Shows build counts</small></span><span class="switch${plannerOn()?' is-on':''}"></span></button>
     <div class="row" style="cursor:default">${G(Cloud.ready?'check':'station')}<span class="row__label">Progress<small>${Cloud.ready?'Saved to your account':'Saved on this device'}</small></span></div></div>`);
@@ -1665,14 +1684,18 @@ function showSettings(){UI.sheet({title:'Settings',body:settingsRows()});}
 function routePath(pts){let d=`M${pts[0][0]},${pts[0][1]}`;
   for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
     d+=` C${p1[0]+(p2[0]-p0[0])/6},${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6},${p2[1]-(p3[1]-p1[1])/6} ${p2[0]},${p2[1]}`;}return d;}
+// world map as a survey sheet: grid paper, hatched ore deposits, contour lines, a north arrow
 function mapTerrain(w){
-  const g=rng(WORLDS[w||0].seed),cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue('--'+n).trim();let h='';
-  const cols=WORLDS[w].blobs||[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('surface-1')];
-  for(let i=0;i<26;i++){const x=g()*360,y=g()*580,rx=14+g()*40,ry=8+g()*24;h+=`<ellipse cx="${x|0}" cy="${y|0}" rx="${rx|0}" ry="${ry|0}" fill="${cols[i%4]}" opacity="${(.45+g()*.4).toFixed(2)}" transform="rotate(${(g()*60-30)|0} ${x|0} ${y|0})"/>`;}
-  for(const [cx,cy,n] of [[290,520,4],[60,150,5],[300,290,3],[110,420,3]])for(let k=1;k<=n;k++)h+=`<ellipse cx="${cx}" cy="${cy}" rx="${k*16}" ry="${k*11}" fill="none" stroke="${v('line')}" stroke-width="1"/>`;
-  h+=`<path d="M0,372 C60,360 120,388 190,370 S300,352 360,366" fill="none" stroke="${v('world-rock-edge')}" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9"/>`;
-  h+=`<path d="M0,240 C70,250 130,226 200,238 S300,256 360,236" fill="none" stroke="${v('world-rock-edge')}" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9"/>`;
-  for(let i=0;i<40;i++){const x=g()*360,y=g()*580,r=2+g()*4;h+=`<circle cx="${x|0}" cy="${y|0}" r="${r.toFixed(1)}" fill="${v('world-rock')}"/>`;}
+  const g=rng(WORLDS[w||0].seed),cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue('--'+n).trim();
+  const cols=WORLDS[w].blobs||[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('line-2')];
+  const hatch=['#8f9cab','#c8743a','#d8ccff','#7d8a84'],line=v('line');
+  let h=`<defs>${cols.map((c,k)=>`<pattern id="ht${w}${k}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${35+k*25})"><rect width="7" height="7" fill="${c}" opacity=".35"/><path d="M0 0V7" stroke="${hatch[k]}" stroke-width="1.4" opacity=".3"/></pattern>`).join('')}</defs>`;
+  for(let x=0;x<=360;x+=30)h+=`<path d="M${x} 0V600" stroke="${line}" stroke-width="1" opacity=".55"/>`;
+  for(let y=0;y<=600;y+=30)h+=`<path d="M0 ${y}H360" stroke="${line}" stroke-width="1" opacity=".55"/>`;
+  const blob=(cx,cy,r,n)=>{let d='';for(let k=0;k<=n;k++){const a=k/n*Math.PI*2,rr=r*(.75+g()*.5);d+=(k?'L':'M')+(cx+Math.cos(a)*rr).toFixed(1)+','+(cy+Math.sin(a)*rr*.8).toFixed(1);}return d+'Z';};
+  for(let i=0;i<10;i++){const x=g()*360,y=g()*600;h+=`<path d="${blob(x,y,14+g()*22,9)}" fill="url(#ht${w}${i%4})" stroke="${cols[i%4]}" stroke-width="1" opacity=".8"/>`;}
+  for(const [cx,cy] of [[300,500],[60,150],[300,280],[100,420]])for(let k=1;k<=3;k++){g();h+=`<path d="${blob(cx,cy,k*18,14)}" fill="none" stroke="${v('line-2')}" stroke-width="1" opacity=".7"/>`;}
+  h+=`<g transform="translate(332 572)" fill="none" stroke="${v('text-3')}" stroke-width="1.5"><path d="M0 -14L5 4L0 0L-5 4Z" fill="${v('text-3')}"/><text y="16" text-anchor="middle" font-size="10" font-weight="700" stroke="none" fill="${v('text-3')}">N</text></g>`;
   return h;
 }
 let mapWorld=null;
@@ -1695,7 +1718,7 @@ function showLevels(w){
       <g class="hexg"><circle cx="${x}" cy="${y}" r="26" fill="transparent"/><polygon points="${hex}" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
       ${ok?`<image href="${ICON[item]}" x="${x-12}" y="${y-12}" width="24" height="24"/>`:`<g transform="translate(${x-9} ${y-9}) scale(.75)" stroke="${PAL['text-3']}" fill="none" stroke-width="2.4" stroke-linecap="round">${'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'}</g>`}</g>
       ${ok?`<text x="${lx}" y="${ny}" text-anchor="middle" class="halo onode-name" fill="${PAL['text-1']}">${L.name}</text>
-      <text x="${lx}" y="${sy}" text-anchor="middle" class="halo onode-stars">${[0,1,2].map(k=>`<tspan fill="${k<st?A:PAL['line-2']}">★</tspan>`).join('')}</text>`:''}
+      <g class="onode-stars">${[0,1,2].map(k=>`<path transform="translate(${lx-21+k*14} ${sy-11}) scale(.5)" d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="${k<st?A:PAL['line-2']}"/>`).join('')}</g>`:''}
     </g>`;
   });
   const el=UI.h(`<div class="screen" role="main">
@@ -1718,7 +1741,7 @@ function showLevels(w){
       setTimeout(()=>UI.modal({icon:'map',title:W0.name,sub:W0.tag,
         body:`<div class="section-label" style="justify-content:center">New tech</div><div class="kv" style="justify-content:center">${W0.tech.map(k=>`<span class="chip chip--ghost">${itemImg(k)}${ITEMS[k].name}</span>`).join('')}${W0.newTools.map(t=>`<span class="chip chip--ghost"><img alt="" src="${toolIcon(t)}">${NAME[t]}</span>`).join('')}</div>
           <div class="rows" style="margin-top:var(--s3)"><div class="row" style="cursor:default">${G('move')}<span class="row__label">${W0.w} × ${W0.h} maps<small>Drag to pan, pinch to zoom</small></span></div></div>`,
-        actions:[{label:'Explore',kind:'primary',icon:'map'}]}),350);}}
+        actions:[{label:'Survey',kind:'primary',icon:'map'}]}),350);}}
   el.querySelector('#lBack').onclick=()=>{UI.sound('tick');showMenu();};
   el.querySelectorAll('.onode:not(.locked)').forEach(g=>{const go=()=>{UI.sound('tick');showBrief(+g.dataset.i);};g.addEventListener('click',go);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});});
 }
@@ -1726,17 +1749,15 @@ function showBrief(i){
   const L=LEVELS[i],rec=loadCamp()[i],item=Object.keys(L.quota)[0];
   const np=L.newp?(()=>{const n=L.newp,t=n==='filter'?'splitter':n;
     const art=ITEMS[n]?ICON[n]:toolIcon(t),label=n==='filter'?'Splitter filters':ITEMS[n]?ITEMS[n].name:NAME[t];
-    return `<div class="newpiece"><img alt="" src="${art}"><b><small>New</small>${label}</b>${UI.infoBtn(NEW_PIECE[n]||TOOL_INFO[t])}</div>`;})():'';
-  const body=`<div class="quote">${G('flag')}<span>${L.brief}</span></div>
-    <div class="section-label">Ship to hub</div><div class="kv">${Object.entries(L.quota).map(([k,n])=>`<span class="chip">${itemImg(k)}${n} ${ITEMS[k].name}</span>`).join('')}</div>
-    <div class="tile-grid">
-      ${parTiles(L,rec)}
-      <div class="stat-tile"><span class="k">${G('grid')}Start stock</span><span class="v">${G('pick')}<small>by hand</small></span></div>
-      <div class="stat-tile"><span class="k">${G('clock')}Time limit</span><span class="v">${G('infinity')}<small>none</small></span></div>
-    </div>${np}`;
+    return `<div class="newpiece"><img alt="" src="${art}"><b><small>New on this job</small>${label}</b>${UI.infoBtn(NEW_PIECE[n]||TOOL_INFO[t])}</div>`;})():'';
+  const body=`<div class="quote">${G('radio')}<span>${L.brief}</span></div>
+    <div class="section-label">Ship to hub</div>
+    <div class="order">${Object.entries(L.quota).map(([k,n])=>`<div class="order__line">${itemImg(k)}<span>${ITEMS[k].name}</span><b>${n}</b></div>`).join('')}</div>
+    <div class="tile-grid">${parTiles(L,rec)}</div>
+    <div class="fine">${G('pick')}<span>Dig the first ore by hand. No clock limit.</span></div>${np}`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
-  const sh=UI.sheet({title:L.name,sub:`Outpost ${i+1} · ${UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars" style="vertical-align:-4px;transform:scale(.8);transform-origin:left"')}`,iconSrc:ICON[item],
-    info:'Clock runs only while playing. Build paused, then press ▶.',body,foot});
+  const sh=UI.sheet({title:L.name,sub:`Outpost ${i+1}<span class="meta">${UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars stars--sm"')}</span>`,iconSrc:ICON[item],
+    info:'The clock runs only while playing. Build while paused, then press play.',body,foot});
   foot.onclick=()=>{UI.sound('confirm');sh.close(true);startGame(()=>newLevel(i),true);
     const t=L.newp==='filter'?'splitter':L.newp;if(t&&BUILD.includes(t)&&t!=='miner')setTool(t);};
 }
@@ -1746,18 +1767,20 @@ function levelWin(){
   const rec={v:REC_V,t:prev&&prev.t!=null?Math.min(prev.t,t):t,c:prev&&prev.c!=null?Math.min(prev.c,c):c};camp[i]=rec;saveCamp(camp);
   const runStars=starsFor(i,{t,c}),next=i+1<LEVELS.length;
   UI.sound('win');
-  UI.modal({icon:'trophy',tone:'good',title:'Outpost online',sub:L.name,
-    body:`<div style="display:flex;justify-content:center">${UI.stars(runStars,{lg:true,animate:true})}</div>
-      <div class="tile-grid" style="grid-template-columns:1fr 1fr">
-        ${parTiles(L,prev,{t,c,win:true})}</div>`,
+  const line=(glyph,label,par,now,best,fmt)=>{const hit=now<=par;
+    return `<div class="receipt__row${hit?' is-hit':''}">${G(hit?'check':glyph)}<span>${label}<small class="meta">par ${fmt(par)}</small></span>${best?'<small>best</small>':''}<b>${fmt(now)}</b></div>`;};
+  UI.modal({icon:'trophy',tone:'good',title:L.name,sub:`Outpost ${i+1}`,
+    body:`<div style="display:flex;align-items:center;justify-content:space-between;gap:var(--s3)"><span class="stamp">Online</span>${UI.stars(runStars,{lg:true,animate:true})}</div>
+      <div class="receipt">${line('clock','Time',L.par.time,t,prev&&prev.t!=null&&t<prev.t,v=>v===L.par.time?v+'s':fmtS(v))}${line('nut','Parts',L.par.cost,c,prev&&prev.c!=null&&c<prev.c,v=>String(v))}</div>`,
     actions:[{label:'Retry',kind:'secondary',icon:'reset',onClick:()=>showBrief(i)},next?{label:'Next',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
 }
 function gameOver(){
   S.over=true;clearRun();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
-  UI.modal({icon:'flag',tone:'bad',title:'Shift over',sub:`${fmtT(S.time)} survived`,
-    body:`<div class="tile-grid" style="grid-template-columns:1fr 1fr"><div class="stat-tile${S.completed>b?' is-hit':''}"><span class="k">${G('check')}Orders</span><span class="v">${S.completed}${S.completed>b?'<small>best</small>':''}</span></div>
-      <div class="stat-tile"><span class="k">${G('target')}Delivered</span><span class="v">${fmtN(S.earned)}</span></div></div>`,
-    actions:[{label:'Menu',kind:'secondary',icon:'home',onClick:showMenu},{label:'Again',kind:'primary',icon:'reset',onClick:()=>startGame(newShift,false)}]});
+  const rec=S.completed>b&&S.completed>0;
+  UI.modal({icon:'clock',tone:'bad',title:'Shift over',sub:`Clocked out at ${fmtT(S.time)}`,
+    body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'flag')}<span>Orders shipped</span>${rec?'<small>best</small>':''}<b>${S.completed}</b></div>
+      <div class="receipt__row">${G('target')}<span>Items delivered</span><b>${fmtN(S.earned)}</b></div></div>`,
+    actions:[{label:'Menu',kind:'secondary',icon:'home',onClick:showMenu},{label:'New shift',kind:'primary',icon:'reset',onClick:()=>startGame(newShift,false)}]});
 }
 function showPauseMenu(){
   const was=S.paused;S.paused=true;updateUI();
@@ -1765,7 +1788,7 @@ function showPauseMenu(){
     <button class="row" data-a="resume">${G('play')}<span class="row__label">Resume</span></button>
     <button class="row" data-a="restart">${G('reset')}<span class="row__label">${S.mode==='lh'?'Start over':'Restart'}</span></button>
     <button class="row" data-a="book">${G('book')}<span class="row__label">${S.mode==='camp'?'Rates':S.mode==='lh'?'Research & upgrades':'Shop'}</span>${G('chev','glyph glyph--sm')}</button>
-    <button class="row" data-a="help">${G('help')}<span class="row__label">How to play</span>${G('chev','glyph glyph--sm')}</button>
+    <button class="row" data-a="help">${G('help')}<span class="row__label">Operator manual</span>${G('chev','glyph glyph--sm')}</button>
     <button class="row" data-a="menu">${G('home')}<span class="row__label">Main menu</span>${G('chev','glyph glyph--sm')}</button></div>`);
   const body=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>');body.append(rows,settingsRows());
   const sh=UI.sheet({title:'Paused',body,onClose:()=>{S.paused=was;updateUI();}});
@@ -1780,16 +1803,17 @@ function showPauseMenu(){
   rows.querySelector('[data-a=menu]').onclick=()=>{sh.close(true);S.started=false;showMenu();};
 }
 function showHelp(back){
-  const card=(art,title,cap)=>`<div class="stat-tile" style="flex-direction:row;align-items:center;gap:var(--s3)">${art}<span><b style="display:block">${title}</b><span style="color:var(--text-2);font-size:var(--fs-cap)">${cap}</span></span></div>`;
-  const img=t=>`<img alt="" src="${toolIcon(t)}" style="width:40px;height:40px;flex:none">`;
-  const gl=n=>`<span style="width:40px;height:40px;display:grid;place-items:center;flex:none;color:var(--accent)">${G(n,'glyph glyph--lg')}</span>`;
-  const body=`<div class="tile-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
-    ${card(img('miner'),'Drill','Sits on ore')}${card(img('smelter'),'Smelter','Ore → plate, wire, glass')}${card(img('assembler'),'Assembler','Parts → better parts')}
-    ${card(img('belt'),'Belt','Drag to draw a line')}${card(img('splitter'),'Splitter','Share & filter items')}${card(img('tunnel'),'Tunnel','Under anything, 4 tiles')}
-    ${card(img('storage'),'Storage','Holds overflow')}${card(img('lab'),'Lab','Turns data packs into research')}${card(gl('pick'),'Dig','Hold bare ore to mine it')}${card(`<img alt="" src="${ICON.plate}" style="width:40px;height:40px;flex:none">`,'Stockpile','Deliveries pay for buildings')}${card(gl('pointer'),'Tap a building','Change, rotate, remove')}${card(gl('move'),'Hold & drag','Move a building')}${card(gl('undo'),'Undo','Always one tap away')}
-    ${S&&camOn()?card(gl('move'),'Two fingers','Pan and zoom'):''}${card(`<span style="width:40px;height:40px;display:grid;place-items:center;flex:none"><span style="width:14px;height:14px;border-radius:50%;background:var(--bad)"></span></span>`,'Red dot','Output jammed')}
-  </div>`;
-  UI.sheet({title:'How to play',size:'full',body,onClose:back});
+  const row=(art,title,cap)=>`<div class="row" style="cursor:default">${art}<span class="row__label">${title}<small>${cap}</small></span></div>`;
+  const img=t=>`<img alt="" src="${toolIcon(t)}">`,gl=n=>G(n,'glyph glyph--lg');
+  const body=`<div class="section-label">Machines</div><div class="rows">
+    ${row(img('miner'),'Drill','Sits on ore, 30 ore a minute')}${row(img('smelter'),'Smelter','Ore in, plate, wire or glass out')}${row(img('assembler'),'Assembler','Parts in, better parts out')}
+    ${row(img('belt'),'Belt','Drag to draw a line')}${row(img('splitter'),'Splitter','Shares and filters items')}${row(img('tunnel'),'Tunnel','Under anything, 4 tiles')}
+    ${row(img('storage'),'Storage','Holds overflow')}${row(img('lab'),'Lab','Turns data packs into research')}</div>
+    <div class="section-label">Hands</div><div class="rows">
+    ${row(gl('pick'),'Dig','Hold bare ore to mine it')}${row(`<img alt="" src="${ICON.plate}">`,'Stockpile','Deliveries pay for buildings')}${row(gl('pointer'),'Tap a building','Change, rotate, remove')}
+    ${row(gl('move'),'Hold and drag','Move a building')}${row(gl('undo'),'Undo','Always one tap away')}${S&&camOn()?row(gl('move'),'Two fingers','Pan and zoom'):''}
+    ${row(`<span style="width:28px;display:grid;place-items:center"><span style="width:12px;height:12px;border-radius:50%;background:var(--bad)"></span></span>`,'Red lamp','Output jammed')}</div>`;
+  UI.sheet({title:'Operator manual',size:'full',body,onClose:back});
 }
 function startLongHaul(){
   const data=lhLoad();
@@ -1797,7 +1821,7 @@ function startLongHaul(){
   if(!data){
     const row=(g,t,c)=>`<div class="row" style="cursor:default">${G(g)}<span class="row__label">${t}<small>${c}</small></span></div>`;
     const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Open station</span></button>`);
-    const sh=UI.sheet({title:'Kessa Station',sub:'Long Haul',dismissable:false,body:`<div class="quote">${G('flag')}<span>Head office hands you the station. Make it pay.</span></div><div class="rows">
+    const sh=UI.sheet({title:'Kessa Station',sub:'Long Haul',dismissable:false,body:`<div class="quote">${G('radio')}<span>Head office hands you the station. Make it pay.</span></div><div class="rows">
       ${row('pick','Start from nothing','Hold ore to dig')}${row('grid','Build with resources','Deliveries fill the stockpile')}${row('flask','Research in labs','Craft data packs to unlock')}${row('plot','Claim land','More ore further out')}${row('station','Saves here','Runs 20 min while away')}</div>`,foot});
     foot.onclick=()=>{sh.close(true);S.paused=false;lhSave();updateUI();UI.sound('confirm');};
     return;
@@ -1808,7 +1832,7 @@ function startLongHaul(){
     for(let t=0;t<away;t+=.1)step(.1);
     const shipped=Object.values(S.shipped).reduce((a,b)=>a+b,0)-sh0;S.floats=[];
     UI.modal({icon:'station',title:'Welcome back',sub:`${fmtT(away)} of production`,
-      body:`<div class="tile-grid" style="grid-template-columns:1fr 1fr"><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${shipped}</span></div><div class="stat-tile is-hit"><span class="k">${itemImg('plate').replace('<img','<img style="width:14px;height:14px"')}Plates</span><span class="v">+${fmtN(Math.max(0,(S.stock.plate||0)-p0))}</span></div></div>`,
+      body:`<div class="tile-grid" style="grid-template-columns:1fr 1fr"><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${shipped}</span></div><div class="stat-tile is-hit"><span class="k">${itemImg('plate','ic16')}Plates</span><span class="v">+${fmtN(Math.max(0,(S.stock.plate||0)-p0))}</span></div></div>`,
       actions:[{label:'Continue',kind:'primary',icon:'play',onClick:()=>{S.paused=false;lhSave();updateUI();}}]});
   }else{S.paused=false;updateUI();}
 }
