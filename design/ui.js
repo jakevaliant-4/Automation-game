@@ -205,15 +205,53 @@ function tweenNumber(el,v,fmt){
 }
 
 // ---- sound (WebAudio, tiny synthesized cues) + haptics ----
-let ac=null,muted=false,lastDeliver=0;
-try{muted=localStorage.getItem('throughput-mute')==='1';}catch(e){}
-addEventListener('pointerdown',()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}else if(ac.state==='suspended')ac.resume();},{capture:true});
+let ac=null,bus=null,noiseBuf=null,muted=false,machinesOn=true,lastDeliver=0;
+try{muted=localStorage.getItem('throughput-mute')==='1';machinesOn=localStorage.getItem('throughput-msfx')!=='0';}catch(e){}
+function initAudio(){
+  try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){return;}
+  const comp=ac.createDynamicsCompressor();comp.threshold.value=-18;comp.knee.value=12;comp.ratio.value=4;comp.attack.value=.003;comp.release.value=.2;
+  bus=ac.createGain();bus.gain.value=.9;bus.connect(comp).connect(ac.destination);
+  noiseBuf=ac.createBuffer(1,ac.sampleRate*1.5,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+}
+addEventListener('pointerdown',()=>{if(!ac)initAudio();else if(ac.state==='suspended')ac.resume();},{capture:true});
+const jit=(v,k)=>v*(1+(Math.random()*2-1)*(k||.06)); // small pitch variation so repeats don't drone
 function tone(f1,f2,dur,type,gain,delay){
   const t=ac.currentTime+(delay||0),o=ac.createOscillator(),g=ac.createGain();
   o.type=type||'sine';o.frequency.setValueAtTime(f1,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);
   g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(gain,t+0.008);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur+0.02);
+  o.connect(g).connect(bus);o.start(t);o.stop(t+dur+0.02);
 }
+// filtered noise burst: hiss, crunch, whoosh
+function noise(dur,ftype,f1,f2,q,gain,delay){
+  const t=ac.currentTime+(delay||0),s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+  s.buffer=noiseBuf;s.loop=true;f.type=ftype;f.Q.value=q||1;f.frequency.setValueAtTime(f1,t);if(f2)f.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(gain,t+Math.min(.02,dur*.3));g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  s.connect(f).connect(g).connect(bus);s.start(t,Math.random());s.stop(t+dur+.02);
+}
+// metal ring: two detuned partials, quick decay
+function clang(f,gain,delay){tone(f,f*.995,.32,'sine',gain,delay);tone(f*2.76,null,.16,'sine',gain*.45,delay);tone(f*5.4,null,.06,'sine',gain*.2,delay);}
+// ---- ambience: factory hum + belt rattle; level follows how busy the factory is ----
+let amb=null;
+function ambient(work,belts){
+  if(!ac||ac.state!=='running')return;
+  const on=!muted&&machinesOn;
+  if(!amb){if(!on||(!work&&!belts))return;
+    const hum=ac.createGain();hum.gain.value=0.0001;hum.connect(bus);
+    const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=240;lp.Q.value=.7;lp.connect(hum);
+    const o1=ac.createOscillator(),o2=ac.createOscillator();o1.type='sawtooth';o2.type='sawtooth';o1.frequency.value=55;o2.frequency.value=82.6;
+    const lfo=ac.createOscillator(),lg=ac.createGain();lfo.frequency.value=.23;lg.gain.value=40;lfo.connect(lg).connect(lp.frequency);
+    o1.connect(lp);o2.connect(lp);o1.start();o2.start();lfo.start();
+    const rat=ac.createGain();rat.gain.value=0.0001;rat.connect(bus);
+    const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1800;bp.Q.value=.9;bp.connect(rat);
+    const ns=ac.createBufferSource();ns.buffer=noiseBuf;ns.loop=true;
+    const am=ac.createGain();am.gain.value=.5;const tick=ac.createOscillator(),tg=ac.createGain();tick.type='square';tick.frequency.value=9;tg.gain.value=.5;tick.connect(tg).connect(am.gain);
+    ns.connect(am).connect(bp);ns.start();tick.start();
+    amb={hum,rat};}
+  const t=ac.currentTime;
+  amb.hum.gain.setTargetAtTime(on?Math.max(0.0001,.022*work):0.0001,t,.6);
+  amb.rat.gain.setTargetAtTime(on?Math.max(0.0001,.012*belts):0.0001,t,.4);
+}
+function setMachineSounds(v){machinesOn=v;try{localStorage.setItem('throughput-msfx',v?'1':'0');}catch(e){}if(!v)ambient(0,0);}
 function sound(name){
   if(muted||!ac||ac.state!=='running')return;
   switch(name){
@@ -227,13 +265,24 @@ function sound(name){
     case 'coin':tone(1320,null,.05,'sine',.04);tone(1760,null,.09,'sine',.035,.05);break;
     case 'win':[523,659,784,1047].forEach((f,i)=>tone(f,null,.22,'triangle',.05,i*.09));break;
     case 'fail':tone(330,220,.35,'triangle',.05);break;
+    // ---- factory ----
+    case 'drill':if(!machinesOn)return;tone(jit(95),55,.09,'triangle',.05);noise(.07,'bandpass',jit(1300,.15),700,2.2,.035);break;
+    case 'smelt':if(!machinesOn)return;noise(.28,'lowpass',380,jit(1600,.1),.8,.035);noise(.18,'highpass',5200,null,.7,.008,.06);break;
+    case 'craft':if(!machinesOn)return;tone(jit(2300,.08),null,.018,'square',.012);tone(jit(130),70,.08,'triangle',.06,.03);noise(.13,'highpass',jit(3200,.1),5200,.6,.022,.07);break;
+    case 'stamp':if(!machinesOn)return;tone(70,45,.14,'triangle',.08);clang(jit(410,.04),.03,.01);noise(.2,'highpass',2600,4800,.6,.02,.05);break;
+    case 'lab':if(!machinesOn)return;[0,.07,.15].forEach((d,i)=>tone(jit(520+i*170,.1),jit(900+i*200,.1),.06,'sine',.022,d));break;
+    case 'dig':noise(.09,'bandpass',jit(700,.2),300,1.4,.07);tone(jit(120,.1),70,.07,'triangle',.05);break;
+    case 'lift':tone(300,620,.12,'sine',.035);noise(.08,'highpass',2400,null,.7,.012);break;
+    case 'drop':tone(180,80,.1,'triangle',.08);noise(.05,'bandpass',900,null,1.5,.03);tone(1900,null,.02,'square',.01,.02);break;
+    case 'path':{const n=Math.min(8,arguments[1]||1);for(let i=0;i<n;i++)tone(jit(1900-i*60,.04),null,.016,'square',.011,i*.035);tone(200,95,.09,'triangle',.08,n*.035);break;}
+    case 'pack':tone(880,1320,.08,'sine',.03);tone(1320,null,.1,'sine',.025,.07);break;
   }
 }
-function setMuted(m){muted=m;try{localStorage.setItem('throughput-mute',m?'1':'0');}catch(e){}}
+function setMuted(m){muted=m;if(m)ambient(0,0);try{localStorage.setItem('throughput-mute',m?'1':'0');}catch(e){}}
 function haptic(ms){try{navigator.vibrate&&navigator.vibrate(ms||10);}catch(e){}}
 function setReduceMotion(on){document.documentElement.classList.toggle('reduce-motion',on);try{localStorage.setItem('throughput-rm',on?'1':'0');}catch(e){}}
 try{if(localStorage.getItem('throughput-rm')==='1')document.documentElement.classList.add('reduce-motion');}catch(e){}
 
 window.UI={icon,h,put,sheet,modal,info,infoBtn,closeInfo,toast,setToastTop,itemPicker,stars,seg,tweenNumber,sound,haptic,closeAll,reduced,
-  setMuted,get muted(){return muted;},setReduceMotion,get current(){return current;},esc};
+  setMuted,get muted(){return muted;},ambient,setMachineSounds,get machineSounds(){return machinesOn;},setReduceMotion,get current(){return current;},esc};
 })();

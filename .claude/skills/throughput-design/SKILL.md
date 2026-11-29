@@ -93,7 +93,8 @@ Files:
 - Long-press a dock tool (450 ms) for its `(i)` explanation.
 - Hold a building still for 380 ms to lift it; drag and release to move it (keeps recipe, filters, direction; one undo step). A quick press-drag on a machine still aims it.
 - Surfaces ignore clicks for 280 ms after opening (prevents the tap that opened them from pressing a button inside).
-- Feedback: `UI.sound(name)` (tick, place, remove, bad, deliver, win) + `UI.haptic()` on Android.
+- Feedback: `UI.sound(name)` (tick, place, remove, bad, deliver, win, dig, lift, drop, path) + `UI.haptic()` on Android.
+- Factory sound: machines call `msfx(b,name)` on each finished cycle (drill, smelt, craft, stamp for advanced, pack, lab) — on-screen only, rate-limited per kind, max 9/s. `UI.ambient(work,belts)` sets a hum + belt rattle from activity. All audio runs through one compressor bus. Settings → Machine sounds turns these off without muting UI sounds.
 
 ## 6. Iconography
 - **UI glyphs** (`UI.icon(name)`): 24-grid, 2px stroke, round caps/joins, `currentColor`. One per concept — reuse, don't redraw.

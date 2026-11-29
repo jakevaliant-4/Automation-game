@@ -603,7 +603,7 @@ function step(dt){
       case 'lab':{
         const a=S.resActive,need=a?resCost(a.id):null;
         const k=need&&PACKS.find(p=>(b.packs[p]||0)>0&&(a.got[p]||0)<(need[p]||0));
-        if(k){busy=1;b.timer+=dt*am;if(b.timer>=LAB_TIME){b.timer=0;b.packs[k]--;a.got[k]=(a.got[k]||0)+1;if(!resLeft(a))completeResearch();}}else b.timer=0;
+        if(k){busy=1;b.timer+=dt*am;if(b.timer>=LAB_TIME){b.timer=0;b.packs[k]--;a.got[k]=(a.got[k]||0)+1;msfx(b,'lab');if(!resLeft(a))completeResearch();}}else b.timer=0;
         b.util+=(busy-b.util)*uk;break;}
       case 'storage':
         if(b.store.length){ // send the oldest item that the next tile will take, so one stuck type can't block the rest
@@ -613,17 +613,17 @@ function step(dt){
         }
         break;
       case 'miner':
-        if(b.outQ.length<1){busy=1;b.timer+=dt*mm;if(b.timer>=MINER_TIME){b.timer=0;b.outQ.push(b.ore);}}
+        if(b.outQ.length<1){busy=1;b.timer+=dt*mm;if(b.timer>=MINER_TIME){b.timer=0;b.outQ.push(b.ore);msfx(b,'drill');}}
         break;
       case 'smelter':
         if(!b.cur&&b.inQ.length&&b.outQ.length<2){b.cur=b.inQ.shift();b.timer=0;}
-        if(b.cur){busy=1;b.timer+=dt*am;if(b.timer>=SMELT[b.cur].time){b.outQ.push(SMELT[b.cur].out);b.cur=null;}}
+        if(b.cur){busy=1;b.timer+=dt*am;if(b.timer>=SMELT[b.cur].time){b.outQ.push(SMELT[b.cur].out);b.cur=null;msfx(b,'smelt');}}
         break;
       case 'assembler':{
         const r=RECIPES[b.recipe];
         if(!b.working&&b.outQ.length<2&&Object.entries(r.in).every(([k,n])=>(b.inv[k]||0)>=n)){
           for(const k in r.in)b.inv[k]-=r.in[k];b.working=true;b.timer=0;}
-        if(b.working){busy=1;b.timer+=dt*am;if(b.timer>=r.time){b.outQ.push(b.recipe);b.working=false;}}
+        if(b.working){busy=1;b.timer+=dt*am;if(b.timer>=r.time){b.outQ.push(b.recipe);b.working=false;msfx(b,PACKS.includes(b.recipe)?'pack':CAT_OF[b.recipe]==='adv'?'stamp':'craft');}}
         break;}
     }
     if(b.outQ){b.util+=(busy-b.util)*uk;if(b.outQ.length&&push(b,b.outQ[0],b.dir))b.outQ.shift();}
@@ -1465,8 +1465,22 @@ function commitPath(path){
   for(const t of pathPlan(path)){if(t.skip)continue;const e=cell(t.x,t.y).b;
     if(e&&e.type==='belt'){if(e.dir!==t.dir){record(t.x,t.y);e.dir=t.dir;n++;}continue;}
     if(place(t.x,t.y,'belt',t.dir)){cell(t.x,t.y).b.born=NOW();n++;}else short=true;}
-  if(n){UI.sound('place');UI.haptic(10);}
+  if(n){UI.sound('path',n);UI.haptic(10);}
   if(short){const mi=missing(BCOST.belt);if(mi)notify(ICON[mi[0]],`${mi[1]} more ${ITEMS[mi[0]].name}`,'bad');UI.sound('bad');}
+}
+// machine sounds: only for buildings on screen, each kind rate-limited, a global cap so 40 drills don't roar
+const SFX_GAP={drill:150,smelt:230,craft:190,stamp:320,pack:300,lab:260};let sfxLast={},sfxWin=0,sfxN=0;
+function msfx(b,name){
+  if(UI.muted||!UI.machineSounds||screenEl)return;
+  const now=performance.now();if(now-(sfxLast[name]||0)<SFX_GAP[name])return;
+  if(now-sfxWin>1000){sfxWin=now;sfxN=0;}if(sfxN>=9)return;
+  const vx=(b.x+.5-cam.x)*cam.z,vy=(b.y+.5-cam.y)*cam.z;if(vx<-1||vy<-1||vx>VW+1||vy>VH+1)return;
+  sfxLast[name]=now;sfxN++;UI.sound(name);
+}
+function ambientTick(){
+  if(!S||!S.started||S.paused||S.over||screenEl){UI.ambient(0,0);return;}
+  let work=0,belts=0;for(const b of S.bs){if(b.util)work+=b.util;if(b.type==='belt'&&b.items.length)belts++;}
+  UI.ambient(Math.min(1,work/10),Math.min(1,belts/24));
 }
 function canHand(p){const c=cell(p.x,p.y);return !!(c&&!c.b&&ORE[c.t]&&owns(p.x,p.y)&&!S.over);}
 function liftStep(){
@@ -1476,7 +1490,7 @@ function liftStep(){
   if(drag.mode==='path'&&!(drag.tapOn&&drag.path.length===1))return;
   const b=press.b;if(!S.bs.includes(b))return;
   if(!curOps)beginOp();
-  drag={mode:'move',b,from:{x:b.x,y:b.y},to:{x:b.x,y:b.y}};press=null;sel=null;trayKey='';renderTray();UI.haptic(15);UI.sound('tick');
+  drag={mode:'move',b,from:{x:b.x,y:b.y},to:{x:b.x,y:b.y}};press=null;sel=null;trayKey='';renderTray();UI.haptic(15);UI.sound('lift');
 }
 function canMoveTo(b,x,y){const c=cell(x,y);if(!c||c.t==='rock'||!owns(x,y))return false;if(c.b&&c.b!==b)return false;if(b.type==='miner'&&!ORE[c.t])return false;return true;}
 function dropMove(){
@@ -1484,7 +1498,7 @@ function dropMove(){
   if((x!==d.from.x||y!==d.from.y)&&canMoveTo(b,x,y)){
     record(d.from.x,d.from.y);record(x,y);
     cell(d.from.x,d.from.y).b=null;cell(x,y).b=b;b.x=x;b.y=y;if(b.type==='miner')b.ore=ORE[cell(x,y).t];
-    b.born=NOW();relink();UI.sound('place');UI.haptic(10);
+    b.born=NOW();relink();UI.sound('drop');UI.haptic(10);
   }else if(x!==d.from.x||y!==d.from.y){UI.sound('bad');S.bad={x,y,t:NOW()};}
   endOp();sel=b;trayKey='';renderTray();
 }
@@ -1496,7 +1510,7 @@ function handStep(dt){
   if(S.paused&&!S.over){S.paused=false;updateUI();}
   drag.acc+=dt;
   if(drag.acc>=HAND_T){drag.acc-=HAND_T;const o=ORE[cell(drag.p.x,drag.p.y).t];
-    S.stock[o]=(S.stock[o]||0)+1;S.dug=(S.dug||0)+1;float(drag.p.x,drag.p.y,'+1',PAL.accent,.7);UI.sound('tick');UI.haptic(5);}
+    S.stock[o]=(S.stock[o]||0)+1;S.dug=(S.dug||0)+1;float(drag.p.x,drag.p.y,'+1',PAL.accent,.7);UI.sound('dig');UI.haptic(5);}
 }
 function selectAt(p){
   const b=cell(p.x,p.y)?.b||null;
@@ -1663,10 +1677,12 @@ function showMenu(){
 function settingsRows(){
   const rows=UI.h(`<div class="rows">
     <button class="row" data-k="sound">${G(UI.muted?'mute':'sound')}<span class="row__label">Sound</span><span class="switch${UI.muted?'':' is-on'}"></span></button>
+    <button class="row" data-k="msfx">${G('bolt')}<span class="row__label">Machine sounds<small>Hum, drills, presses</small></span><span class="switch${UI.machineSounds?' is-on':''}"></span></button>
     <button class="row" data-k="motion">${G('motion')}<span class="row__label">Reduce motion</span><span class="switch${UI.reduced()?' is-on':''}"></span></button>
     <button class="row" data-k="plan">${G('grid')}<span class="row__label">Planner<small>Shows build counts</small></span><span class="switch${plannerOn()?' is-on':''}"></span></button>
     <div class="row" style="cursor:default">${G(Cloud.ready?'check':'station')}<span class="row__label">Progress<small>${Cloud.ready?'Saved to your account':'Saved on this device'}</small></span></div></div>`);
   rows.querySelector('[data-k=sound]').onclick=e=>{UI.setMuted(!UI.muted);e.currentTarget.querySelector('.switch').classList.toggle('is-on',!UI.muted);e.currentTarget.querySelector('.glyph').outerHTML=G(UI.muted?'mute':'sound');UI.sound('tick');};
+  rows.querySelector('[data-k=msfx]').onclick=e=>{UI.setMachineSounds(!UI.machineSounds);e.currentTarget.querySelector('.switch').classList.toggle('is-on',UI.machineSounds);UI.sound('tick');};
   rows.querySelector('[data-k=plan]').onclick=e=>{const on=!plannerOn();try{localStorage.setItem('throughput-planner',on?'1':'0');}catch(_){}e.currentTarget.querySelector('.switch').classList.toggle('is-on',on);UI.sound('tick');};
   rows.querySelector('[data-k=motion]').onclick=e=>{const on=!document.documentElement.classList.contains('reduce-motion');UI.setReduceMotion(on);e.currentTarget.querySelector('.switch').classList.toggle('is-on',on);UI.sound('tick');};
   return rows;
@@ -1937,7 +1953,7 @@ function frame(now){
   if(S&&!screenEl)handStep(dt);
   if(S&&!S.paused&&!S.over)for(let i=0;i<S.speed;i++){step(dt);if(S.over)break;}
   if(S&&!screenEl)try{render();if(sel)anchorCtx();}catch(err){console.error(err);}
-  uiT+=dt;if(uiT>.2){uiT=0;updateUI();}
+  uiT+=dt;if(uiT>.2){uiT=0;updateUI();ambientTick();}
   if(S&&S.mode==='lh'){saveT+=dt;if(saveT>10){saveT=0;lhSave();}}
   runT+=dt;if(runT>3){runT=0;saveRun();}
   requestAnimationFrame(frame);
