@@ -8,6 +8,7 @@
 
 // ---- glyphs: 24-grid, 2px stroke, round joins, currentColor ----
 const G={
+  pick:'<path d="M4.5 9.5C8 5.5 16 5.5 19.5 9.5"/><path d="M12 7v13.5"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/>',
   rotate:'<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',

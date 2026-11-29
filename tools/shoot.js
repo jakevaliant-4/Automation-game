@@ -63,7 +63,7 @@ const LINT=()=>{
   for(const [dev,opts] of [['ph',devices['iPhone 13']],['dt',{viewport:{width:1360,height:900}}]]){
     for(const [name,fn] of SCREENS){
       if(only&&!name.includes(only))continue;
-      const ctx=await b.newContext(opts);const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));
+      const ctx=await b.newContext(opts);const p=await ctx.newPage();await p.addInitScript(()=>{window.__richStock=true;});const errs=[];p.on('pageerror',e=>errs.push(e.message));
       await p.goto(url);await p.waitForTimeout(500);
       try{await fn(p);}catch(e){errs.push('setup: '+e.message);}
       await p.waitForTimeout(700);

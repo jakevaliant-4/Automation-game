@@ -50,7 +50,7 @@ const TOOLS=[
   {id:'inspect',name:'Select',key:'Q',cost:0},
 ];
 // Buildings cost items from the stockpile (refunded in full on removal). Everything delivered to the hub joins the stockpile.
-const BCOST={belt:{ironOre:1},miner:{plate:6},smelter:{plate:8},assembler:{plate:10,wire:6},splitter:{plate:4},tunnel:{plate:4,wire:2},
+const BCOST={belt:{ironOre:1},miner:{ironOre:6},smelter:{ironOre:8},assembler:{plate:10,wire:6},splitter:{plate:4},tunnel:{plate:4,wire:2},
   storage:{plate:10},depot:{plate:10,gear:5},lab:{plate:12,wire:8}};
 const costN=t=>Object.values(BCOST[t]||{}).reduce((a,b)=>a+b,0);
 const COST=Object.fromEntries(Object.keys(BCOST).map(k=>[k,costN(k)]));
@@ -65,7 +65,7 @@ let CARRY=0,STEP_TOL=0;
 const TUNNEL_RANGE=4, BGAP=.5; // belts hold items half a tile apart (2 per tile)
 const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[6,['lens']],[8,['motor']],[11,['optic']],[15,['robot']]];
 const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4],gear:[8,5.5],circuit:[8,6.5],lens:[6,7],motor:[5,11],optic:[5,12],robot:[3,22]};
-const MINER_TIME=1.6, MAX_ORDERS=3;
+const MINER_TIME=1.6, MAX_ORDERS=3, HAND_T=.5; // hand mining: one ore every HAND_T seconds while held
 const UPG=[
   {id:'belt',name:'Belt speed',desc:'+25% belt throughput'},
   {id:'miner',name:'Drill speed',desc:'+25% ore output'},
@@ -78,6 +78,7 @@ const NEW_PIECE={ // shown behind (i) in briefings
   pack2:'<b>Circuit + gear</b>. Second-tier research.',
   pack3:'<b>Lens + motor</b>. Top-tier research.',
   depot:'Takes deliveries like the hub. Put it <b>next to the ore</b>.',
+  dig:'Hold a bare ore tile to <b>dig</b> by hand.',
   miner:'Place on ore. Drag from it to aim the <b>arrow</b>.',
   assembler:'Combines parts into one <b>recipe</b>.',
   splitter:'Shares items out its other sides. Full machines are skipped.',
@@ -130,68 +131,68 @@ const LEVELS=[
   {name:'First Light',w:11,h:16,hub:[4,7],
    brief:'One iron seam. Drill, smelter, belt to the hub.',
    patches:[['iron',2,2,5],['iron',8,13,4],['copper',9,3,3]],rocks:7,ridges:[],
-   quota:{plate:20},stock:{plate:20,ironOre:14},tools:['belt','miner','smelter'],recipes:[],par:{time:20,cost:22},limit:300,newp:'miner'},
+   quota:{plate:20},stock:{},tools:['belt','miner','smelter'],recipes:[],par:{time:28,cost:22},limit:300,newp:'miner'},
   {name:'Copper Run',w:11,h:16,hub:[4,7],
    brief:'Plate and wire. Two ores, two lines.',
    patches:[['iron',2,3,5],['copper',8,3,5],['copper',2,13,4],['iron',8,13,4]],rocks:9,ridges:[],
-   quota:{plate:25,wire:25},stock:{plate:36,ironOre:20},tools:['belt','miner','smelter'],recipes:[],par:{time:28,cost:45},limit:300},
+   quota:{plate:25,wire:25},stock:{},tools:['belt','miner','smelter'],recipes:[],par:{time:36,cost:45},limit:300},
   {name:'Gear Works',w:11,h:16,hub:[4,7],
    brief:'Gears eat two plates each. Feed them well.',
    patches:[['iron',1,2,6],['iron',9,13,5],['copper',9,2,4],['quartz',1,14,3]],rocks:9,ridges:[],
-   quota:{gear:16},stock:{plate:50,wire:12,ironOre:24},tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear'],par:{time:32,cost:48},limit:360,newp:'assembler'},
+   quota:{gear:16},stock:{},tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear'],par:{time:40,cost:48},limit:360,newp:'assembler'},
   {name:'Under the Ridge',w:11,h:16,hub:[4,7],
    brief:'Ridges split the map. Tunnel under them.',
    patches:[['iron',2,1,5],['copper',8,1,5],['copper',2,14,4],['iron',8,14,4]],rocks:3,ridges:[[0,4,10,4],[0,12,10,12]],
-   quota:{circuit:12},stock:{plate:64,wire:20,ironOre:30},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit'],par:{time:30,cost:70},limit:360,newp:'tunnel'},
+   quota:{circuit:12},stock:{},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit'],par:{time:38,cost:70},limit:360,newp:'tunnel'},
   {name:'Glassworks',w:11,h:16,hub:[4,7],
    brief:'Lenses need glass. Quartz smelts slowly.',
    patches:[['quartz',2,13,5],['copper',9,13,4],['iron',1,2,5],['quartz',9,2,4]],rocks:10,ridges:[],
-   quota:{lens:10,glass:10},stock:{plate:70,wire:26,ironOre:30},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens'],par:{time:28,cost:68},limit:360},
+   quota:{lens:10,glass:10},stock:{},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens'],par:{time:36,cost:68},limit:360},
   {name:'Sorting Line',w:11,h:16,hub:[4,11],
    brief:'One narrow pass. Mix, then sort with filters.',
    patches:[['iron',2,1,6],['copper',8,1,6]],rocks:0,ridges:[[0,3,4,3],[6,3,10,3],[0,4,4,4],[6,4,10,4],[0,5,4,5],[6,5,10,5],[0,6,4,6],[6,6,10,6],[0,7,4,7],[6,7,10,7]],
-   quota:{motor:8},stock:{plate:90,wire:32,ironOre:40},tools:ALL_TOOLS,recipes:['gear','circuit','motor'],par:{time:45,cost:145},limit:420,newp:'filter'},
+   quota:{motor:8},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor'],par:{time:53,cost:145},limit:420,newp:'filter'},
   {name:'Clear Sight',w:11,h:16,hub:[4,7],
    brief:'Motors and optics share circuits. Plan one line.',
    patches:[['iron',1,2,6],['copper',9,2,5],['quartz',1,13,5],['copper',9,13,5],['iron',5,15,3]],rocks:10,ridges:[],
-   quota:{optic:6,motor:6},stock:{plate:120,wire:44,ironOre:44},tools:ALL_TOOLS,recipes:ALL_RECIPES.filter(r=>r!=='robot'),par:{time:70,cost:260},limit:480},
+   quota:{optic:6,motor:6},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.filter(r=>r!=='robot'),par:{time:78,cost:260},limit:480},
   {name:'Kessa Prime',w:11,h:16,hub:[4,7],
    brief:'Robots. Find the slowest line and fix it.',
    patches:[['iron',1,1,6],['iron',9,14,5],['copper',9,1,6],['copper',1,14,5],['quartz',1,7,4],['quartz',9,8,4]],rocks:8,ridges:[],
-   quota:{robot:5},stock:{plate:160,wire:60,ironOre:56},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:80,cost:375},limit:600},
-  // ---- Vara: every outpost leans on the stockpile ----
-  {world:1,name:'Shoestring',w:11,h:16,hub:[4,7],
-   brief:'One drill, one smelter. Ship plates, then grow.',
-   patches:[['iron',1,8,6],['copper',9,2,4],['iron',8,14,5]],rocks:8,ridges:[],
-   quota:{plate:50},stock:{plate:14,ironOre:10},tools:['belt','miner','smelter'],recipes:[],par:{time:48,cost:34},limit:300,newp:'stock'},
-  {world:1,name:'Data Run',w:11,h:16,hub:[4,7],
-   brief:'Research packs. Plate and wire, side by side.',
-   patches:[['iron',1,3,5],['copper',9,3,5],['iron',1,13,4],['copper',9,12,4]],rocks:9,ridges:[],
-   quota:{pack1:16},stock:{plate:44,wire:8,ironOre:26},tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear','pack1'],par:{time:42,cost:60},limit:360,newp:'pack1'},
+   quota:{robot:5},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:88,cost:375},limit:600},
+  // ---- Vara: picks up where Kessa Prime left off; every outpost needs advanced parts plus a twist ----
   {world:1,name:'Far Field',w:11,h:16,hub:[4,7],
-   brief:'Ore is far and belts are few. Build a depot.',
-   patches:[['iron',1,0,6],['iron',9,15,5],['copper',9,0,4]],rocks:16,ridges:[],
-   quota:{gear:24},stock:{plate:40,ironOre:16},tools:['belt','miner','smelter','assembler','splitter','tunnel','depot'],recipes:['gear'],par:{time:55,cost:70},limit:400,newp:'depot'},
-  {world:1,name:'Cold Start',w:11,h:16,hub:[4,7],
-   brief:"One assembler's worth of wire. Earn the rest.",
-   patches:[['quartz',1,2,5],['copper',9,2,4],['quartz',9,13,4],['iron',1,13,5]],rocks:10,ridges:[],
-   quota:{lens:10},stock:{plate:40,wire:6,ironOre:24},tools:ALL_TOOLS,recipes:['gear','circuit','lens'],par:{time:55,cost:85},limit:400},
-  {world:1,name:'Logic Pack',w:11,h:16,hub:[4,7],
-   brief:'Circuit plus gear. Three machines, one pack.',
-   patches:[['iron',1,2,6],['copper',9,2,5],['iron',9,13,5],['copper',1,13,4]],rocks:9,ridges:[],
-   quota:{pack2:6},stock:{plate:80,wire:30,ironOre:34},tools:ALL_TOOLS,recipes:['gear','circuit','pack1','pack2'],par:{time:60,cost:110},limit:420,newp:'pack2'},
+   brief:'Ore at the edges. Depots save belts.',
+   patches:[['iron',1,0,6],['copper',9,0,5],['iron',9,15,6],['copper',1,15,4]],rocks:16,ridges:[],
+   quota:{motor:10},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','motor'],par:{time:85,cost:210},limit:540,newp:'depot'},
+  {world:1,name:'Logic Grid',w:11,h:16,hub:[4,7],
+   brief:'Packs and motors want the same circuits.',
+   patches:[['iron',1,2,6],['copper',9,2,5],['iron',9,13,5],['copper',1,13,5]],rocks:10,ridges:[],
+   quota:{pack2:8,motor:4},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','pack1','pack2'],par:{time:95,cost:250},limit:600,newp:'pack2'},
+  {world:1,name:'Cold Glass',w:11,h:16,hub:[4,7],
+   brief:'Two tiny quartz seams, far apart.',
+   patches:[['quartz',0,0,3],['quartz',10,15,3],['copper',9,1,5],['iron',1,14,5],['copper',1,8,3]],rocks:12,ridges:[],
+   quota:{optic:8},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','lens','optic'],par:{time:95,cost:270},limit:600},
   {world:1,name:'The Canyon',w:11,h:16,hub:[4,7],
-   brief:'Two walls, two thick. Tunnel twice.',
-   patches:[['quartz',1,1,5],['copper',9,1,5],['iron',1,14,5],['copper',9,14,4]],rocks:4,ridges:[[0,3,10,4],[0,11,10,12]],
-   quota:{optic:5},stock:{plate:110,wire:40,ironOre:40},tools:ALL_TOOLS,recipes:ALL_RECIPES.filter(r=>r!=='robot'),par:{time:80,cost:190},limit:480},
+   brief:'Two thick walls. Robots from both sides.',
+   patches:[['quartz',1,1,5],['copper',9,1,5],['iron',5,1,3],['iron',1,14,5],['copper',9,14,4],['quartz',5,14,3]],rocks:4,ridges:[[0,3,10,4],[0,11,10,12]],
+   quota:{robot:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:105,cost:400},limit:660},
+  {world:1,name:'Thin Seams',w:11,h:16,hub:[4,7],
+   brief:'Every patch is small. Spread out.',
+   patches:[['iron',1,1,3],['iron',9,14,3],['iron',1,12,3],['copper',9,1,3],['copper',5,15,3],['copper',8,4,3],['quartz',1,5,3],['quartz',9,10,3]],rocks:14,ridges:[],
+   quota:{robot:5},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:ALL_RECIPES,par:{time:115,cost:430},limit:720},
   {world:1,name:'Three Tiers',w:11,h:16,hub:[4,7],
-   brief:'Every pack, every tier. Share the plates.',
+   brief:'Every pack tier. Share the plates.',
    patches:[['iron',1,1,6],['copper',9,1,6],['quartz',1,14,5],['iron',9,14,5],['copper',5,15,3]],rocks:8,ridges:[],
-   quota:{pack1:10,pack2:5,pack3:2},stock:{plate:150,wire:60,ironOre:56},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:95,cost:300},limit:600,newp:'pack3'},
+   quota:{pack1:10,pack2:6,pack3:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:120,cost:470},limit:720,newp:'pack3'},
+  {world:1,name:'Split World',w:11,h:16,hub:[4,7],
+   brief:'Copper east, quartz west. Cross the wall.',
+   patches:[['iron',1,1,5],['quartz',1,14,5],['quartz',2,5,3],['copper',9,1,6],['copper',9,14,5],['iron',9,11,3]],rocks:6,ridges:[[5,0,5,5],[5,11,5,15]],
+   quota:{robot:8},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:120,cost:500},limit:780},
   {world:1,name:'Vara Core',w:11,h:16,hub:[4,7],
-   brief:'Robots, split by a wall. Bring both halves home.',
-   patches:[['iron',1,1,6],['copper',9,2,5],['quartz',1,14,5],['copper',9,14,5],['iron',8,6,3],['quartz',1,6,3]],rocks:6,ridges:[[5,0,5,4],[5,12,5,15]],
-   quota:{robot:6},stock:{plate:200,wire:80,ironOre:70},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:100,cost:430},limit:660},
+   brief:'Robots, optics, top packs. One narrow gate each way.',
+   patches:[['iron',1,1,5],['copper',9,1,5],['quartz',5,1,3],['iron',9,14,5],['copper',1,14,5],['quartz',5,14,3]],rocks:8,ridges:[[0,4,3,4],[7,4,10,4],[0,11,3,11],[7,11,10,11]],
+   quota:{robot:6,optic:4,pack3:3},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:140,cost:600},limit:900},
 ];
 const WORLDS=[{name:'Kessa IV',from:0,to:8,seed:4242},{name:'Vara',from:8,to:16,seed:9191}];
 const worldOf=i=>WORLDS.findIndex(w=>i>=w.from&&i<w.to);
@@ -354,7 +355,7 @@ const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const DPR=Math.min(2,window.devicePixelRatio||1);
 const isPortrait=()=>window.innerHeight>window.innerWidth*1.1;
 function baseState(){
-  return {bs:[],stock:{plate:30,wire:12,ironOre:20},strikes:0,maxStrikes:3,completed:0,earned:0,time:0,orders:[],nextOrder:40,oid:0,
+  return {bs:[],stock:window.__richStock?{ironOre:999,plate:999,wire:999,gear:99,circuit:99}:{},strikes:0,maxStrikes:3,completed:0,earned:0,time:0,orders:[],nextOrder:40,oid:0,
      upg:{belt:0,miner:0,machine:0},pr:0,introduced:new Set(),paused:true,speed:1,over:false,floats:[],shake:0,
      tools:ALL_TOOLS,recipes:ALL_RECIPES,fx:[],hubPulse:0,bad:null};
 }
@@ -386,7 +387,7 @@ function newLongHaul(data){
   S.upg=data?data.upg:{belt:0,miner:0,machine:0};
   S.shipped=data?data.shipped:{};S.ms=data?data.ms:0;
   S.contracts=data?data.contracts:[];S.nextContract=data?data.nextContract:40;
-  S.stock=data&&data.stock?data.stock:data?{plate:40+Math.round((data.money||0)/4),wire:20,ironOre:30}:{plate:40,wire:20,ironOre:30};
+  S.stock=data&&data.stock?data.stock:data?{plate:40+Math.round((data.money||0)/4),wire:20,ironOre:30}:baseState().stock;
   S.time=data?data.time:0;
   if(S.resActive&&!Object.keys(S.resActive.got||{}).every(k=>PACKS.includes(k)))S.resActive.got={};
   S.msg=data?data.msg:'Head office has handed you Kessa Station. Ship 50 iron plates to get the lights back on.';
@@ -416,7 +417,7 @@ function newLevel(i,land){
   const L=LEVELS[i];if(land==null)land=!isPortrait();
   S=baseState();S.mode='camp';S.level=i;S.land=land;
   S.grid=genLevelMap(L,land);
-  S.stock=Object.assign({},L.stock);S.tools=L.tools.concat(['delete','inspect']);S.recipes=L.recipes;S.limit=L.limit;
+  S.stock=Object.assign(window.__richStock?baseState().stock:{},L.stock);S.tools=L.tools.concat(['delete','inspect']);S.recipes=L.recipes;S.limit=L.limit;
   S.orders=Object.entries(L.quota).map(([item,qty],k)=>({id:k,item,qty,got:0}));
   finishSetup();
 }
@@ -877,6 +878,15 @@ function render(){
     for(const b of S.bs)if(b.type==='tunnel'&&b.role==='in'&&b.partner){c.beginPath();c.moveTo(b.x*T+T/2,b.y*T+T/2);c.lineTo(b.partner.x*T+T/2,b.partner.y*T+T/2);c.stroke();}
     c.setLineDash([]);c.lineWidth=1;
   }
+  if(drag&&drag.mode==='mine'&&NOW()-drag.t0>=.12){const q=drag.p,cx=(q.x+.5)*T,cy=(q.y+.5)*T;
+    c.strokeStyle='rgba(0,0,0,.45)';c.lineWidth=4;c.beginPath();c.arc(cx,cy,T*.42,0,7);c.stroke();
+    c.strokeStyle=PAL.accent;c.lineCap='round';c.beginPath();c.arc(cx,cy,T*.42,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,drag.acc/HAND_T));c.stroke();c.lineCap='butt';c.lineWidth=1;}
+  else if(!S.bs.length&&!(S.dug>=6)&&!S.over){if(!S.hint||cell(S.hint.x,S.hint.y).b){let best=null,bd=1e9;
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=S.grid[y][x];if(t.t==='iron'&&!t.b&&owns(x,y)){const d=Math.hypot(x-HX-1,y-HY-1);if(d<bd){bd=d;best={x,y};}}}S.hint=best;}
+    if(S.hint){const q=S.hint,cx=(q.x+.5)*T,cy=(q.y+.5)*T,k=UI.reduced()?0:(now/900)%1;
+      c.strokeStyle=PAL.accent;c.globalAlpha=1-k;c.lineWidth=2.5;c.beginPath();c.arc(cx,cy,T*(.4+k*.35),0,7);c.stroke();c.globalAlpha=1;
+      c.font=`700 12px ${FONT_DISPLAY}`;c.textAlign='center';c.textBaseline='middle';const lw=c.measureText('HOLD').width+14;
+      c.fillStyle='rgba(12,16,21,.9)';rr(c,cx-lw/2,cy-T*.95-10,lw,20,10);c.fill();c.fillStyle=PAL.accent;c.fillText('HOLD',cx,cy-T*.95);c.lineWidth=1;}}
   // selection ring (breathing)
   if(sel&&S.bs.includes(sel)){const br=UI.reduced()?0:Math.sin(now/260)*1.5;c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,sel.x*T-1-br,sel.y*T-1-br,T+2+2*br,T+2+2*br,10);c.stroke();c.lineWidth=1;}
   else if(sel&&sel.type==='hub'){c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,HX*T-2,HY*T-2,3*T+4,3*T+4,14);c.stroke();c.lineWidth=1;}
@@ -1264,7 +1274,7 @@ function goalChip(img,val,pct,cls,barCls){return `<button class="goal ${cls||''}
 function ghostChip(inner,cls){return `<button class="goal goal--ghost ${cls||''}">${inner}</button>`;}
 function updateHud(){
   // stockpile pill: shows what the active tool costs (have / need), else the basics
-  const need=BUILD.includes(tool)?BCOST[tool]:null,keys=need?Object.keys(need):['plate','wire'];
+  const need=BUILD.includes(tool)?BCOST[tool]:null,keys=need?Object.keys(need):(S.stock.plate?['ironOre','plate']:['ironOre']);
   const sh=keys.slice(0,2).map(k=>`<span class="stk${need&&(S.stock[k]||0)<need[k]?' is-short':''}">${itemImg(k)}<b>${fmtMoney(S.stock[k]||0)}</b></span>`).join('');
   const sp=$('vStock');if(sp._h!==sh){sp._h=sh;sp.innerHTML=sh;}
   let h='';
@@ -1301,6 +1311,7 @@ function describe(b){return detailHTML(b);}
 // ---------- input ----------
 let drag=null,lastBad=0;
 const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
+window.__tile=e=>tileOf(e);
 function tileOf(e){const r=cv.getBoundingClientRect();const vx=(e.clientX-r.left)/r.width*VW,vy=(e.clientY-r.top)/r.height*VH;
   const fx=cam.x+vx/cam.z,fy=cam.y+vy/cam.z;return{x:Math.floor(fx),y:Math.floor(fy),vx,vy,fx,fy};}
 const AIMABLE=t=>ROTATABLE.includes(t)&&t!=='belt';
@@ -1342,6 +1353,15 @@ function act(x,y,mode,dir){
     if(mi)notify(ICON[mi[0]],`${mi[1]} more ${ITEMS[mi[0]].name}`,'bad');
     else if(tool==='miner'&&!ORE[cell(x,y).t]&&cell(x,y).t!=='rock')notify(ICON.ironOre,'Drills go on ore','bad');}
 }
+function canHand(p){const c=cell(p.x,p.y);return !!(c&&!c.b&&ORE[c.t]&&owns(p.x,p.y)&&!S.over);}
+function handStep(dt){
+  if(!drag||drag.mode!=='mine')return;
+  if(NOW()-drag.t0<.12)return; // a quick tap is not a dig
+  if(S.paused&&!S.over){S.paused=false;updateUI();}
+  drag.acc+=dt;
+  if(drag.acc>=HAND_T){drag.acc-=HAND_T;const o=ORE[cell(drag.p.x,drag.p.y).t];
+    S.stock[o]=(S.stock[o]||0)+1;S.dug=(S.dug||0)+1;float(drag.p.x,drag.p.y,'+1',PAL.accent,.7);UI.sound('tick');UI.haptic(5);}
+}
 function selectAt(p){
   const b=cell(p.x,p.y)?.b||null;
   sel=b;if(b){UI.sound('tick');}renderTray();
@@ -1354,6 +1374,7 @@ cv.addEventListener('pointerdown',e=>{
   const p=tileOf(e);
   const pre=cell(p.x,p.y)?.b;
   if(e.button===0&&pre&&AIMABLE(pre.type)&&tool!=='delete'&&tool!=='belt'&&owns(p.x,p.y)){cv.setPointerCapture(e.pointerId);beginOp();drag={mode:'aim',b:pre,p,moved:false};return;}
+  if(e.button===0&&canHand(p)&&tool==='inspect'){cv.setPointerCapture(e.pointerId);drag={mode:'mine',p,sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,acc:0,t0:NOW()};return;}
   if(e.button===1||(tool==='inspect'&&S.mode==='lh')){cv.setPointerCapture(e.pointerId);drag={mode:'pan',sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,p,moved:false};return;}
   if(!cell(p.x,p.y))return;
   cv.setPointerCapture(e.pointerId);hover=p;beginOp();
@@ -1363,7 +1384,9 @@ cv.addEventListener('pointerdown',e=>{
   const ex=cell(p.x,p.y).b;
   if(tool==='inspect'){drag={mode:'select',p};return;}
   if(ex){drag={mode:'place',last:p,start:p,tapOn:ex};return;}
+  if(canHand(p)&&BUILD.includes(tool)&&!canAfford(BCOST[tool])){curOps=null;sel=null;drag={mode:'mine',p,sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,acc:0,t0:NOW()};return;}
   sel=null;drag={mode:'place',last:p,start:p};act(p.x,p.y,'place',gdir);
+  if(!cell(p.x,p.y).b&&canHand(p)){curOps=null;drag={mode:'mine',p,sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,acc:0,t0:NOW()};return;}
   const nb=cell(p.x,p.y).b;if(nb&&nb!==ex&&AIMABLE(nb.type))drag={mode:'aim',b:nb,p,moved:true,rec:true,placed:true};
 });
 cv.addEventListener('pointermove',e=>{
@@ -1373,6 +1396,8 @@ cv.addEventListener('pointermove',e=>{
   if(drag&&drag.mode==='pan'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>8)drag.moved=true;if(!drag.moved)return;const r=cv.getBoundingClientRect();
     cam.x=drag.cx-(e.clientX-drag.sx)/r.width*VW/cam.z;cam.y=drag.cy-(e.clientY-drag.sy)/r.height*VH/cam.z;clampCam();return;}
   if(drag&&drag.mode==='aim'){if(aimAt(drag,e))drag.moved=true;return;}
+  if(drag&&drag.mode==='mine'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>12){
+    if(S.mode==='lh'&&tool==='inspect')drag={mode:'pan',sx:drag.sx,sy:drag.sy,cx:drag.cx,cy:drag.cy,p:drag.p,moved:true};else drag=null;}return;}
   const p=tileOf(e);const inside=!!cell(p.x,p.y);
   if(e.pointerType==='mouse'||drag)hover=inside?p:null;
   if(!drag||!inside||drag.mode==='select')return;
@@ -1391,6 +1416,7 @@ function endDrag(e){
   if(e)ptrs.delete(e.pointerId);
   if(ptrs.size<2)pinch=null;
   if(!drag){if(e&&e.pointerType!=='mouse')hover=null;return;}
+  if(drag.mode==='mine'){drag=null;if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='pan'){if(!drag.moved&&cell(drag.p.x,drag.p.y)){if(S.mode==='lh'&&!owns(drag.p.x,drag.p.y))claimPlot(drag.p.x,drag.p.y);else selectAt(drag.p);}drag=null;return;}
   if(drag.mode==='select'){selectAt(drag.p);drag=null;endOp();return;}
   if(drag.mode==='aim'){const d=drag;drag=null;endOp();if(!d.placed&&(!d.moved||tool==='inspect')){sel=d.b;UI.sound('tick');}renderTray();if(e&&e.pointerType!=='mouse')hover=null;return;}
@@ -1456,7 +1482,8 @@ function showScreen(el){
   if(S&&!S.over)S.paused=true;updateUI();
 }
 function hideScreen(){if(!screenEl)return;const el=screenEl;screenEl=null;el.classList.remove('is-open');setTimeout(()=>el.remove(),380);layout();}
-function startGame(fn,paused){fn();S.started=true;hideScreen();UI.closeAll();S.paused=!!paused;sel=null;setTool(tool==='delete'?'inspect':tool);trayKey='';renderTray();updateUI();}
+function startGame(fn,paused){fn();S.started=true;hideScreen();UI.closeAll();S.paused=!!paused;sel=null;setTool(tool==='delete'?'inspect':tool);trayKey='';renderTray();updateUI();
+  if(!S.bs.length&&!Object.values(S.stock).some(v=>v>0))setTimeout(()=>notify('pick','Hold ore to dig','info'),400);}
 
 function showMenu(){
   if(S&&S.mode==='lh')lhSave();
@@ -1559,7 +1586,7 @@ function showBrief(i){
     <div class="tile-grid">
       <div class="stat-tile${rec&&rec.t!=null&&rec.t<=L.par.time?' is-hit':''}"><span class="k">${G('star')}${G('clock')}Time par</span><span class="v">${L.par.time}s${rec&&rec.t!=null?`<small>best ${fmtS(rec.t)}</small>`:''}</span></div>
       <div class="stat-tile${rec&&rec.c!=null&&rec.c<=L.par.cost?' is-hit':''}"><span class="k">${G('star')}${G('grid')}Parts par</span><span class="v">${L.par.cost}${rec&&rec.c!=null?`<small>best ${rec.c}</small>`:''}</span></div>
-      <div class="stat-tile"><span class="k">${G('grid')}Start stock</span><span class="v kv">${bundleHTML(L.stock)}</span></div>
+      <div class="stat-tile"><span class="k">${G('grid')}Start stock</span><span class="v">${Object.keys(L.stock).length?`<span class="kv">${bundleHTML(L.stock)}</span>`:`${G('pick')}<small>by hand</small>`}</span></div>
       <div class="stat-tile"><span class="k">${G('clock')}Limit</span><span class="v">${fmtT(L.limit)}</span></div>
     </div>${np}`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
@@ -1621,7 +1648,7 @@ function showHelp(back){
   const body=`<div class="tile-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
     ${card(img('miner'),'Drill','Sits on ore')}${card(img('smelter'),'Smelter','Ore → plate, wire, glass')}${card(img('assembler'),'Assembler','Parts → better parts')}
     ${card(img('belt'),'Belt','Drag to draw a line')}${card(img('splitter'),'Splitter','Share & filter items')}${card(img('tunnel'),'Tunnel','Under anything, 4 tiles')}
-    ${card(img('storage'),'Storage','Holds overflow')}${card(img('lab'),'Lab','Turns data packs into research')}${card(`<img alt="" src="${ICON.plate}" style="width:40px;height:40px;flex:none">`,'Stockpile','Deliveries pay for buildings')}${card(gl('pointer'),'Tap a building','Change, rotate, remove')}${card(gl('undo'),'Undo','Always one tap away')}
+    ${card(img('storage'),'Storage','Holds overflow')}${card(img('lab'),'Lab','Turns data packs into research')}${card(gl('pick'),'Dig','Hold bare ore to mine it')}${card(`<img alt="" src="${ICON.plate}" style="width:40px;height:40px;flex:none">`,'Stockpile','Deliveries pay for buildings')}${card(gl('pointer'),'Tap a building','Change, rotate, remove')}${card(gl('undo'),'Undo','Always one tap away')}
     ${S&&S.mode==='lh'?card(gl('move'),'Two fingers','Pan and zoom'):''}${card(`<span style="width:40px;height:40px;display:grid;place-items:center;flex:none"><span style="width:14px;height:14px;border-radius:50%;background:var(--bad)"></span></span>`,'Red dot','Output jammed')}
   </div>`;
   UI.sheet({title:'How to play',size:'full',body,onClose:back});
@@ -1633,7 +1660,7 @@ function startLongHaul(){
     const row=(g,t,c)=>`<div class="row" style="cursor:default">${G(g)}<span class="row__label">${t}<small>${c}</small></span></div>`;
     const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Open station</span></button>`);
     const sh=UI.sheet({title:'Kessa Station',sub:'Long Haul',dismissable:false,body:`<div class="quote">${G('flag')}<span>Head office hands you the station. Make it pay.</span></div><div class="rows">
-      ${row('grid','Build with resources','Deliveries fill the stockpile')}${row('flask','Research in labs','Craft data packs to unlock')}${row('plot','Claim land','More ore further out')}${row('station','Saves here','Runs 20 min while away')}</div>`,foot});
+      ${row('pick','Start from nothing','Hold ore to dig')}${row('grid','Build with resources','Deliveries fill the stockpile')}${row('flask','Research in labs','Craft data packs to unlock')}${row('plot','Claim land','More ore further out')}${row('station','Saves here','Runs 20 min while away')}</div>`,foot});
     foot.onclick=()=>{sh.close(true);S.paused=false;lhSave();updateUI();UI.sound('confirm');};
     return;
   }
@@ -1755,6 +1782,7 @@ window.addEventListener('pagehide',lhSave);
 let runT=0;
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(S&&!screenEl)handStep(dt);
   if(S&&!S.paused&&!S.over)for(let i=0;i<S.speed;i++){step(dt);if(S.over)break;}
   if(S&&!screenEl)try{render();}catch(err){console.error(err);}
   uiT+=dt;if(uiT>.2){uiT=0;updateUI();}
@@ -1765,7 +1793,7 @@ function frame(now){
 newShift();
 {const hd=window.claude&&window.claude.hot&&window.claude.hot.data;const run=(hd&&hd.run)||readLocal('throughput-run');
  if(!(run&&bootRun(run)))showMenu();}
-window.__T={get S(){return S},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,startUpgrade,deliver,canAfford,missing,BCOST,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
+window.__T={get S(){return S},handStep,get drag(){return drag},set drag(v){drag=v},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,startUpgrade,deliver,canAfford,missing,BCOST,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
   setRecipe:r=>recipe=r,setFilter:f=>splitTpl=f,setTool,showLevels,showBrief,levelWin,levelFail,gameOver,showPauseMenu,showHelp,openBook,openGoals,openSplitEditor,openRecipePicker,showMenu,startGame,selectAt:(x,y)=>selectAt({x,y}),
   get sel(){return sel}};
 requestAnimationFrame(frame);
