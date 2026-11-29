@@ -1,142 +1,157 @@
 ---
 name: throughput-design
-description: The Throughput design system — tokens, components, motion, gestures, iconography and the screenshot verification loop. Load before changing or adding ANY user-facing part of the game (HUD, dock, menus, sheets, dialogs, pickers, canvas visuals, new buildings/items/levels).
+description: The Throughput design system ("plant floor") — tokens, components, motion, gestures, iconography, copy voice, economy/rates/campaign rules and the screenshot + anti-slop verification loop. Load before changing or adding ANY user-facing part of the game (HUD, dock, menus, sheets, dialogs, pickers, canvas visuals, new buildings/items/levels/worlds).
 ---
 
-# Throughput design system
+# Throughput design system: "plant floor"
 
-Throughput should be known for how it feels: calm, tactile, icon-first, never a wall of text.
-Every screen is built from the same few components in `design/system.css` + `design/ui.js`.
-If something new does not fit an existing component, extend the component — never hand-style a one-off.
+Throughput should feel like running a real factory floor from your phone: painted steel plates,
+push buttons that travel when pressed, safety yellow for "run the line", signal lamps for state,
+paper work orders and rubber stamps for the moments that matter. It must never look like a
+generic app kit or AI output; `design/ANTI-SLOP.md` is the checklist, `tools/slop.js` the scanner.
 
 Files:
-- `design/system.css` — tokens (`:root`) and every component's CSS. The only place colors, sizes, radii, motion live.
-- `design/ui.js` — `window.UI`: glyph icons, sheet, modal, popover, toast, item picker, stars, sound, haptics, number tweening.
-- `game.js` — game logic + screens composed from `UI`. Canvas colors come from `PAL`, which reads the CSS tokens at boot.
-- `tools/shoot.js` — screenshot every screen at phone + desktop sizes for the verification loop below.
+- `design/system.css`: tokens (`:root`) and every component. The only place colours, sizes, radii and motion live.
+- `design/ui.js`: `window.UI`: glyphs, sheet, modal, popover, toast, item picker, binder tabs (`seg`), stars, sound, haptics.
+- `game.js`: game logic + screens composed from `UI`. Canvas colours come from `PAL`, which reads the CSS tokens.
+- `tools/shoot.js` (screenshots + layout lint), `tools/slop.js` (anti-slop scan), `tools/test.js` (regression).
 
 ## 1. Principles (each is checkable)
-1. **Icon → number → word.** No on-screen sentence over 6 words. Anything longer lives behind an `(i)` popover (`UI.info()`).
-2. **Thumb owns the bottom.** Building, rotating, undoing, confirming happen in the bottom 40% (tray + dock + sheet footers). The top HUD is for reading, plus pause/menu/book.
-3. **Nothing pops.** Every surface enters and exits with motion (see §4). Never toggle `hidden`/`display` on visible UI without the component's transition.
-4. **One surface at a time.** At most one sheet or one modal (+ toasts). Opening another replaces the current one. Never stack.
-5. **Same job, same component.** 3 button kinds, 1 sheet, 1 modal, 1 popover, 1 toast, 1 item picker. Close is always the ✕ icon button at the sheet's top-right.
-6. **Forgiving.** Undo is always one tap away; confirm dialogs only for irreversible spending (land, research) or erasing progress.
-7. **Never color alone.** Item categories = shape + color; status = glyph + color.
-8. **Show the factory.** At rest UI covers ≤ 30% of a phone screen. Map gets the rest.
-9. **Every tap answers** with motion, sound, or a toast within 100 ms.
+1. **Made from the subject.** Every component should answer "what object on a plant floor is this?": a steel plate, a push button, a rocker switch, a lamp, a work-order slip, a stamp, a binder tab, a storeroom ledger, a radio readout, hazard tape. If the honest answer is "a card", redesign it.
+2. **Icon → number → word.** No on-screen sentence over ~10 words. Longer explanations go behind a `?` key (`UI.info`) or into the Operator manual.
+3. **Thumb owns the bottom.** Building, rotating, undoing and confirming happen in the bottom 40%. The top HUD is for reading, plus run/pause/menu.
+4. **One surface at a time.** At most one sheet or one modal (+ toasts). Opening another replaces the current one.
+5. **Same job, same component.** Never hand-style a one-off; extend a component in `system.css`.
+6. **Colour has one job each** (see §2). Never colour alone: state = glyph/lamp + colour, items = shape + colour.
+7. **Spend boldness in one place per screen.** The paper slip on the brief, the stamp on the result, the running line on the title. Everything around it stays quiet steel.
+8. **Show the factory.** At rest UI covers ≤ 30% of a phone screen.
+9. **Every tap answers** within 100 ms (motion, sound or toast). Mechanical sounds for physical acts; rotate has its own ratchet.
+10. **Desktop is not a phone in a void.** Wide screens get the left tool rack, docked side drawers sized to their content, and the brief docked beside the outpost map. Copy says click/scroll for a mouse (`FINE()`), tap/pinch for touch.
 
 ## 2. Tokens (`design/system.css :root`)
-- Surfaces: `--bg-0` map void · `--surface-1` HUD/dock · `--surface-2` sheets/cards · `--surface-3` cells, secondary buttons · `--surface-4` pressed/hover. Elevation = lighter surface, plus `--shadow-float` on floating layers.
-- Lines: `--line`, `--line-2`. Text: `--text-1` (primary), `--text-2` (secondary), `--text-3` (disabled; never for content).
-- Accent: `--accent` (safety amber) only for: primary button, selection ring, goal progress, stock counts. `--accent-ink` for text on accent.
-- Semantic (always with a glyph): `--good` ✓, `--warn` ▲, `--bad` ✕. `--info` for neutral info glyphs. `--filter` (teal) = splitter filters.
-- Item categories: `--cat-ore`, `--cat-smelt`, `--cat-part`, `--cat-adv` (Okabe-Ito based, colorblind safe).
-- Type: `--font-display` (Chakra Petch: logo, titles, big numbers) · `--font-ui` (Inter everywhere else, `tabular-nums` for numbers). Scale: `--fs-cap 12` · `--fs-label 13` · `--fs-body 15` · `--fs-h3 17` · `--fs-num 20` · `--fs-title 24` · `--fs-hero 36`. Nothing under 11px (canvas tile labels excepted).
-- Space (4-based): `--s1 4` `--s2 8` `--s3 12` `--s4 16` `--s5 24` `--s6 32` `--s7 48`. Component padding 12/16, gaps 8.
-- Radius: `--r-sm 8` cells/chips · `--r-md 12` buttons/cards/tool slots · `--r-lg 20` sheet top, modal · `--r-full` pills/icon buttons.
-- Targets: `--hit 44` minimum hit area; `--btn-h 48` buttons; tool slots 56.
-- Motion: `--ease-out` (enter) `cubic-bezier(.05,.7,.1,1)` · `--ease-in` (exit) `cubic-bezier(.3,0,.8,.15)` · `--ease-std` `cubic-bezier(.2,0,0,1)` · `--ease-spring` `cubic-bezier(.34,1.56,.64,1)`. Durations `--t-press 80` · `--t-fast 140` · `--t-pop 180` · `--t-tray 220` · `--t-sheet 300` (exit ≈ 80%) · `--t-screen 360`. Nothing over 400 ms.
-- Layers (z): map 0 · HUD/dock 10 · tray 20 · sheet 30 · popover/toast 40 · modal 50.
+- **Surfaces** (painted gunmetal, green-grey cast): `--bg-0` void · `--surface-1` HUD/dock/tab backs · `--surface-2` drawers and plates · `--surface-3` keys, rows, cells · `--surface-4` pressed/hover. `--hi` is the 1px top highlight on raised plates. `--float` is the opaque plate over the live map (no glass, ever).
+- **Lines**: `--line`, `--line-2`. **Text**: `--text-1` warm work-sheet white, `--text-2` secondary (passes AA on every surface; the scanner checks), `--text-3` disabled only.
+- **Colour roles** (one job each):
+  - `--accent` safety yellow: run the line / primary action, the current selection, goal progress, the lit route on the map. Nothing else.
+  - `--brass`: earned rewards (stars, record stamp).
+  - `--good` lamp green: met, on, available (toggle on, goal met, research available lamp).
+  - `--bad` signal red: jammed, short, destructive.
+  - `--warn` orange: waiting/needs input.
+  - `--info` cyan: research in progress.
+  - `--filter` teal: splitter filters only.
+  - `--hazard` stripes: only where the line is stopped or something is missing/dangerous (stopped play key, "No lab on site" placard, destructive confirm, the HUB plate).
+  - Item category colours `--cat-*` and item colours in `ITEMS` belong to items, never to chrome.
+- **Type** (one superfamily + one stencil):
+  - `--font-ui` Barlow (DIN-like signage grotesk) for words. Body 500, labels 600.
+  - `--font-display` Barlow Semi Condensed 700 for titles, names and every number readout.
+  - `--font-sign` Saira Stencil One only for painted signage: the logo, HUB, HOLD, stamps, the slip's job number.
+  - No tracked all-caps except stencil signage. Sentence case everywhere. Scale: 12 / 13 / 15 / 17 / 20 / 24, logo 44 (64 desktop).
+- **Space**: 4-based `--s1..--s7`. **Shape**: radius follows size: `--r-xs 2` lamps/tags, `--r-sm 4` keys/rows/plates, `--r-md 6` big tiles; big panels get chamfers (`--cut 10px`, `.cut` or the panel's own clip-path); pills only for genuinely round things.
+- **Motion**: own curves, no overshoot: `--ease-out` quick travel + firm stop, `--ease-in` exits, `--ease-snap` toggles. Presses translate down 1–2px (never scale). Durations 80–300 ms.
+- **Layers**: map 0 · HUD/dock 10 · tray 20 · sheet 30 · popover/toast 40 · modal 50.
 
-## 3. Layout (portrait phone first; desktop uses the same structure)
+## 3. Layout
 ```
-┌─────────────── HUD (one row, surface-1) ───────────────┐
-│ [stock pill → book] [goal chips … scroll-x] [2×][▶/❚❚][⋯] │  goal chip tap → goals sheet
-├──────────────────────── playfield ─────────────────────┤  canvas fits the stage (fixed maps)
-│            (status pill: Paused, top-center)           │  or fills it (Long Haul camera)
-│                                                        │
-│          ( context card: selection / tool option )     │  floats above the FABs, or at the top
-│ (↶ undo)                                   (rotate ↻)  │  when the selection sits low on screen
-├────────────────────── dock (64px) ─────────────────────┤
-│ [Select] | [Belt][Drill][Smelter]… scroll-x | [Remove] │
-└────────────────────────────────────────────────────────┘
+phone (portrait)                                   desktop (≥1000px)
+┌ HUD: [stock] [goal chips…] [2×][▶ run][⋯] ┐      ┌ HUD across the top ───────────────────────┐
+│                                            │      │ tool │                        │ docked   │
+│               the factory                  │      │ rack │      the factory       │ drawer   │
+│      (selection card anchored to machine)  │      │ (keys│                        │ (sized   │
+│ [undo key]                     [turn key]  │      │  w/  │ [undo]          [turn] │ to       │
+├ dock: [Select] | [tools… whole slots] | [Remove] ┤ │ kbd) │                        │ content) │
+└────────────────────────────────────────────┘      └───────────────────────────────────────────┘
 ```
-- Budget: on a 390×664 phone the map gets ≥ 75% of the screen (verified by `tools/shoot.js`).
-- Undo and Rotate are 48px floating buttons in the playfield's bottom corners (thumb reach).
-- The context card only exists when there is something to say: a selected building (icon, name, status pill → details, configure chip, remove), the assembler recipe chip, the splitter sides chip, or the remove hint.
-- Safe areas: the publish skeleton pads `:root` top/bottom; fixed layers (sheets, screens) add `env(safe-area-inset-*)` themselves. Side gutters use `--gutter` / `--gutter-r`.
-- Desktop: identical structure; the dock and sheets cap at `--maxw` (640px) and center; tool slots show their keyboard key.
+- The paused state is the run key itself: yellow with hazard tape along its foot. Nothing floats over the map to say "paused".
+- Dock slots are sized by `fitDock()` so a whole number fits; a shadow on the right edge says there are more. HUD goal chips go compact (no bar) before they would clip.
+- Outpost map on desktop: survey sheet on the left, the brief docked on the right (opened on the next job automatically).
 
 ## 4. Components (use these, nothing else)
-| Component | API / class | Rules |
+| Component | API / class | It is a… |
 |---|---|---|
-| Button | `.btn .btn--primary/--secondary/--ghost/--danger` | 48px tall, one primary per surface, primary is right-most in a footer, press = scale .96 over `--t-press` |
-| Icon button | `.icon-btn` (44) `.icon-btn--lg` (52) | always `aria-label`; glyph via `UI.icon()` |
-| Stat pill | `.pill` | glyph + tabular number; numbers tween (`UI.tweenNumber`) |
-| Chip | `.chip`, `.chip.is-selected` | 36px; selectable chips get a check glyph when selected |
-| Segmented | `.seg` + `.seg__btn.is-active` | 2–4 segments, sliding thumb |
-| Sheet | `UI.sheet({title, icon, body, foot, size})` | the only container for menus, pickers, shop, brief, editors. Handle + ✕, scrim, drag down to dismiss, slides from bottom |
-| Modal | `UI.modal({icon, title, body, actions})` | results, irreversible spend, erase. Title ≤ 4 words, ≤ 2 actions |
-| Popover | `UI.info(anchor, html)` | anchored to an `(i)` button; ≤ 3 short lines |
-| Toast | `UI.toast(glyph, text)` | top-center under HUD, ≤ 5 words, 2.5 s, one at a time |
-| Item picker | `UI.itemPicker({items, selected, any, locked, inputs, onPick})` | grid grouped by category with sticky headers; 64px cells; selected = accent ring + check; locked = silhouette + lock |
-| Tool slot | `.tool` in `.dock` | icon + short label; active = raised plate + accent ring; locked = 40% + lock glyph |
-| Context card | `#trayCtx` (`.ctx`) | floating glass pill; selection or tool option only; cross-fades on change |
-| FAB | `.fab` | 48px floating round button on the playfield (undo, rotate) |
-| Row list | `.rows > .row` | menu/settings rows: glyph · label · trailing value/chevron, 56px |
-| Stars | `UI.stars(n, {animate})` | three star glyphs, filled = accent, empty = line |
-| Production tree | `planHTML(item, rate, counts)` | indented recipe tree with machine icon × count; used in the goals sheet and the planner |
-| World switcher | `.world-tabs` + `UI.seg` on the outpost map | one segment per planet (`WORLDS`), stars per world, locked worlds show a lock and toast |
-| Research tree | `researchTreeHTML()` + `.rdetail` | nodes on a tier grid, curved connectors; states open / active (progress ring) / done / locked |
+| Push button | `.btn .btn--primary/--secondary/--ghost/--danger` | key with a dark bottom lip; travels 2px when pressed. One primary per surface, right-most / full-width at the bottom. |
+| Key | `.key` (glyph over label), `.icon-btn` | square hardware key (pause panel, title footer, HUD). |
+| Rocker bank | `.switches` + `.switch` | labelled toggles in a row; on = lit green lamp. |
+| Drawer | `UI.sheet({title, sub, iconSrc, info, body, foot, size, docked})` | steel drawer, chamfered top; docks right at ≥900px and sizes to content unless `size:'full'`. |
+| Plate (dialog) | `UI.modal({title, sub, stamp:{text,tone}, hazard, body, actions})` | chamfered plate, left-aligned; the **stamp** is the header for results; `hazard` tapes the top of destructive questions. No icon tiles. |
+| Work-order slip | `.slip` (`__head`, `__no`, `__line` with `<i>` dot leader, `__qty`, `__tol`) | the one paper object: torn top edge, boxed quantities, star tolerances. Used for the outpost brief. |
+| Receipt | `.receipt` + `.receipt__row` | dashed-ruled result lines (win, shift over, station report, claim). |
+| Order lines | `.order` + `.order__line` | steel ledger lines with a big number on the right (pars in the goals sheet, misses/shipped, first order). |
+| Storeroom ledger | `.ledger` | icon, name, dotted leader, count (stock tab). |
+| Folder tab label | `.section-label`, picker heads | a file-folder tab naming the group below. Never a tracked caps eyebrow, never a hairline rule. |
+| Binder tabs | `UI.seg` (`.seg__btn`) | chamfered tabs on a rail; the active tab is the lighter one. |
+| Radio readout | `.quote` | inset dark panel, phosphor text: head office / foreman / survey lines. |
+| Placard | `.blocked` | something missing on site; hazard tape across the top. |
+| `?` key | `UI.infoBtn` → `.info-dot` | small square key at the header's right edge; opens a popover. |
+| Toast | `UI.toast(glyph, text, kind)` | dispatch slip under the HUD, ≤ 5 words, lamp-coloured glyph. |
+| Item picker | `UI.itemPicker({...})` | parts bin: folder-tab group labels, tiles; selected = pressed-in tile with a yellow lamp. |
+| Lamps | `.lamps` | levels and counts as a row of lamps (upgrade levels, shift misses). |
+| Context card | `#trayCtx` (`.ctx`) | a tag clipped beside the selected machine with an arrow; selection actions only. |
+| Survey map | `showLevels` + `mapTerrain` | grid paper, hatched deposits by the outposts that need them, contours, north arrow in a free corner, hex nodes, lit route, blinking beacon on the next job. |
+| Production tree | `planHTML(item, rate, counts, noTotals)` | indented recipe tree with machine × count; totals only in the planner tab. |
+| Research tree | `researchTreeHTML()` | schematic: square plates, dashed outline = not built, orthogonal connectors that never cross labels, green lamp = available. |
 
 ## 5. Gestures
-- Tap = place (build tool) / select (anything else) / open a dialog only through explicit buttons.
-- Tapping an existing building with any tool **selects** it → tray shows its actions (configure, rotate, delete) — the same everywhere.
-- Drag with belt tool = a ghost path that follows the finger; dragging back over it shortens it; belts are built on release (one undo step). Drag with other build tools = paint. Drag with Delete = erase.
-- Choosing the Assembler tool opens the recipe picker first; the dock slot shows the recipe it will build.
-- The selection card is anchored beside the selected machine (above it, or below when there is no room) with an arrow pointing at it.
-- Dock tools activate on pointer-up with a 12px wobble allowance; never smooth-scroll the dock (it swallows the next tap on iOS).
-- Long Haul: drag with Select = pan; two fingers = pan + pinch zoom; a second finger cancels the first finger's action.
-- Aim, don't cycle: press a directional machine (new or existing) and drag toward a side to point its output there; dragging the Rotate FAB aims the selection or the next placement. Tapping the FAB still cycles.
-- Undo is the bottom-left floating button, always visible; keeps 60 steps.
-- Long-press a dock tool (450 ms) for its `(i)` explanation.
-- Hold a building still for 380 ms to lift it; drag and release to move it (keeps recipe, filters, direction; one undo step). A quick press-drag on a machine still aims it.
-- Surfaces ignore clicks for 280 ms after opening (prevents the tap that opened them from pressing a button inside).
-- Feedback: `UI.sound(name)` (tick, place, remove, bad, deliver, win, dig, lift, drop, path) + `UI.haptic()` on Android.
-- Factory sound: machines call `msfx(b,name)` on each finished cycle (drill, smelt, craft, stamp for advanced, pack, lab) — on-screen only, rate-limited per kind, max 4/s, quiet (texture under UI sounds). `UI.ambient(work,belts)` sets a hum + belt rattle from activity. All audio runs through one compressor bus. Settings → Machine sounds turns these off without muting UI sounds.
+- Tap = place (build tool) / select (anything else). Tapping a building with any tool selects it.
+- Belt tool: drag draws a ghost path; dragging back shortens it; built on release (one undo step). Other build tools paint; Remove erases.
+- Choosing the Assembler opens the recipe picker first; the dock slot shows the recipe.
+- Press a directional machine and drag off it to aim its output; dragging the turn key aims too; tapping it rotates (ratchet sound).
+- Hold a building still 380 ms to lift it; drag and release to move (keeps settings; one undo step).
+- Hold bare ore to dig by hand (0.5 s per ore). The first iron tile wears a stencilled HOLD tag until the player has dug a few.
+- Big maps: drag with Select to pan, pinch or scroll to zoom, WASD/arrows on desktop.
+- Dock tools activate on pointer-up with a 12px wobble allowance; never smooth-scroll the dock.
+- Long-press a dock tool (450 ms) for its explanation. Surfaces ignore clicks for 280 ms after opening.
+- Sounds: `UI.sound(name)`: tick, open, confirm, place, remove, bad, deliver, reward, win, fail, dig, lift, drop, path, rotate; machine cues (drill, smelt, craft, stamp, pack, lab) are quiet, on-screen only, rate-limited. Settings → Machine hum turns those and the ambient hum off.
 
 ## 6. Iconography
-- **UI glyphs** (`UI.icon(name)`): 24-grid, 2px stroke, round caps/joins, `currentColor`. One per concept — reuse, don't redraw.
-- **Item icons** (`drawItem` in `game.js`): shape = category, fill = item color, one dark interior detail.
-  - Ore → rough chunk · Smelted → ingot bar · Part → hexagon plate · Advanced → rounded diamond.
-  - New items must pick a category and a distinct fill color + interior glyph.
-- **Buildings** (canvas): top-down, rounded plate `--r` 6, light from top-left (top highlight, bottom shade), output side marked with a nub arrow. Status dots: red = output jammed, amber = drill idle.
-- **Splitter filter** sides always show the filter item on the map (teal ring).
+- **UI glyphs** (`UI.icon`): 24-grid, 2.2 stroke, square caps, mitred joins. One per concept: `crate` stock, `nut` parts par, `clock` time, `radio` dispatch, `manual` manual, `book` logbook, `settings` valve wheel, `route` outposts, `timecard` quick shift, `station` long haul, `turn` rotate, `pick` dig, `tag` defaults. No emoji, no Unicode stand-ins (★ ✓ → ▶) in strings.
+- **Item icons** (`drawItem`): shape = category (ore chunk, ingot bar, hex part, diamond advanced, sealed canister for data with one notch per tier), fill = item colour, one dark interior detail. New items pick a category, a distinct colour and a distinct interior glyph.
+- **Buildings** (canvas): top-down rounded plate, light from the top-left, output nub arrow. Lamps: red = jammed, amber = drill idle.
 
 ## 7. Motion recipes
-- Sheet: translateY(100%)→0 `--t-sheet --ease-out`, scrim 0→1 in parallel; exit 80% duration `--ease-in`.
-- Modal/popover: scale .92→1 + fade, origin = trigger/center, `--t-pop`.
-- Toast: translateY(-8px)+fade in, auto-out.
-- Tray content: cross-fade + 6px rise, `--t-tray`.
-- Grid cells / list rows: 20 ms stagger, capped at 8.
-- Canvas: building placement pop (0.6→1.08→1, 220 ms), removal shrink + fade (160 ms), invalid ghost shake (±4px, 180 ms), hub pulse on delivery, selection ring breathing.
-- `prefers-reduced-motion` or Settings → Reduce motion: fades only, no pops/shakes/stagger.
+- Drawer: slides up (phone) / in from the right (desktop), `--t-sheet --ease-out`; exit 80% `--ease-in`.
+- Plate dialog: 2% rise + fade. A dialog with a stamp lands with a 3px thud after the stamp.
+- Stamp: scales from 1.5 to its tilt with `--ease-in` (slam). Stars stamp on one after another.
+- Work-order slip prints in (top-to-bottom reveal). Content swaps: a quick opacity step, no slide.
+- Map: the next job's ring blinks like a beacon (stepped), nothing scales on hover.
+- Canvas: placement pop (0.6 → 1.08 → 1, game feel), removal shrink + fade, invalid shake, hub pulse, belt chevrons.
+- Reduced motion (OS or Settings → Less motion): fades only.
 
-## 8. Copy
-- Labels are nouns ("Drill", "Splitter"), actions are verbs ("Start", "Claim", "Retry").
-- Numbers carry the meaning: `★ 20s`, `★ 145 parts`, `12/20`. Never `$` — there is no money.
-- Story lines (dispatch) ≤ 12 words. Mechanics explanations go in `(i)`.
+## 8. Copy voice
+- Labels are nouns ("Drill", "Logbook"); actions are verbs that say what happens ("Run the line", "Start", "Claim", "New shift"). An action keeps its name through the flow.
+- Dispatch lines come from people on site, in mixed voices: "Head office:", "Foreman:", "Survey says", "Radio from Vara:". One or two short sentences with a concrete fact (a number, a place, a material). Avoid the "X. Y." two-fragment rhythm on every line.
+- Facts over adjectives: "Third miss at 1:42", "Plates stocked +40", "Needs lab". Errors say what is short and by how much ("6 more Iron Plate").
+- No hype words, no "Welcome", no "Get started", no exclamation marks, no em dashes, no " · " meta strings.
+- Two names only for the books: **Logbook** (research, upgrades, stock, planner) and **Operator manual** (how to play).
 
 ## 9. Verification loop (mandatory before publishing UI changes)
-1. `node tools/shoot.js` → screenshots of every screen at iPhone 13 (390×664) and desktop (1360×900) in the scratchpad `shots/` folder; it also prints layout lint: elements narrower/shorter than 44px that are interactive, horizontal overflow, text clipped (`scrollWidth > clientWidth`), and surfaces taller than the viewport.
-2. Open the screenshots and check: alignment to the 4px grid, consistent padding in repeated items, no truncation, no overlap, nothing under the HUD/dock, primary button reachable without scrolling, map ≥ 60% of the phone screen in play.
-3. Fix, re-shoot once, then publish.
+1. `node tools/test.js` passes.
+2. `node tools/shoot.js <dir>` → look at the phone shots first, then desktop. Fix any non-`(info)` lint line.
+3. `node tools/slop.js` → 0 fail.
+4. Blind review: a fresh agent with the prompt in `design/ANTI-SLOP.md` §4 scores the screens. Fix high/medium tells and repeat with a new agent until the score is ≤ 2 with no high tells.
 
 ## 10. Economy (resources are the currency)
 - Buildings cost items from the **stockpile** (`BCOST`); every delivery to the hub adds to it; removing refunds in full. Show costs as `.bundle` chips (item icon + count); `.is-short` (red) when the stockpile can't cover it.
-- HUD stock pill shows the active tool's cost items (have counts, red if short), else plate + wire.
+- The HUD stock readout shows the active tool's cost items (red if short), else ore + plate.
 - Rewards (orders, contracts, milestones, land) are item bundles, never cash.
-- Research and upgrades are paid in **data packs** (pack1 Basic, pack2 Logic, pack3 Optic — category `res`, flask icon with tier dots) crafted by assemblers and fed into **Labs**. One project at a time (`S.resActive`). Labs show a flask with fill + progress bar.
-- Outposts score a **parts par** (sum of building costs), shown with the grid glyph.
+- Research and upgrades are paid in **data packs** (Basic, Logic, Optic, Orbital: category `res`) crafted by assemblers and fed into **Labs**. One project at a time (`S.resActive`).
+- Outposts score a **parts par** (sum of building costs) and a **time par**; shown as tolerances on the work-order slip.
 
 ## 11. Rates and ratios (keep numbers whole)
-- Drill 30/min · plate & wire smelter 60/min (= 2 drills) · glass smelter 30/min (= 1 drill).
-- Assemblers: gear, circuit, frame 30/min · battery 20 · lens, motor, optic 15 · drone 10 · robot 7.5.
-- Science chains: Basic = plate + wire · Logic = Basic + circuit · Optic = Logic + lens + motor.
-- 1-2 inputs for parts and mid tiers; only the top tier (drone, robot, Optic Data) takes 3. An assembler takes from all three non-output sides, or from one mixed belt.
-- Outpost goals are shaped so the clean build's machine count climbs: 3 → 37 across the 16 outposts (print with parFor's L._m).
-- Machine details show output/min and a feed line per input: rate/min ← machine × count (`feedHTML`).
-- Outpost pars come from `parFor(L)`, never hand-typed: enough final machines to make each goal in ~2.5 min, inputs sized by ratio; time = dig + chain fill + production + 15 s per machine (calibrated on real phone runs); parts = 75% of the clean estimate.
-- Worlds are chapters (`WORLD_DEF`): each has one map size, one terrain theme and a tech tier. Kessa IV 11×16 basics (plate→circuit, frame, lens; splitter, tunnel, storage) · Vara 13×19 desert, machines (motor, battery, optic, Basic/Logic Data; depot) · Halcyon 16×24 frost, automation (drone, robot, Optic Data). Worlds after the first use the pan/zoom camera; every outpost has a starter iron + copper seam by the hub. Goals only use tech unlocked so far; the map shows a tech strip and a first-visit 'New tech' card. Outpost records carry `v:REC_V`; older ones count as cleared (1 star).
-- Belts fed only from one side draw as a quarter curve (`beltCurve`), and items follow the arc.
+- Drill 30/min · plate & wire smelter 60/min (= 2 drills) · glass and titanium smelter 30/min (= 1 drill).
+- Assemblers: gear, circuit, frame 30/min · battery 20 · lens, motor, optic, hull, thruster 15 · drone 10 · robot, probe 7.5.
+- Science chain: Basic = plate + wire · Logic = Basic + circuit · Optic = Logic + lens + motor · Orbital = Optic + hull + thruster.
+- 1-2 inputs for parts and mid tiers; only top tiers (drone, robot, probe, Optic Data, Orbital Data) take 3. An assembler takes from its three non-output sides, or from one mixed belt.
+- Outpost pars come from `parFor(L)`, never hand-typed. `node tools/test.js pars` prints the table with machine counts; the count must climb across the campaign (small dip allowed at a world's start).
+- Machine details show output/min and a feed line per input (`feedHTML`).
+
+## 12. Worlds are chapters (`WORLD_DEF`)
+| World | Size | Theme | Adds |
+|---|---|---|---|
+| Kessa IV | 11×16 (fits the screen) | grey rock | plate→circuit, frame, lens; splitter, tunnel, storage |
+| Vara | 13×19 | red desert | motor, battery, optic, Basic/Logic Data; depot |
+| Halcyon | 16×24 | frost | drone, robot, Optic Data |
+| Cinder | 18×27 | basalt, lava-lit ridges | **titanium ore** (new resource), hull plate, thruster, probe, Orbital Data |
+- Worlds after the first use the pan/zoom camera and get a starter iron + copper seam by the hub.
+- Goals only use recipes unlocked by that world (tests enforce it). Titanium items are campaign-only (`CINDER_TECH` keeps them out of Quick Shift and Long Haul).
+- The map shows the world's tech strip; the first visit shows the "Arriving on this world" manifest.
+- Records carry `v:REC_V`; bump it only when existing outposts' goals change.

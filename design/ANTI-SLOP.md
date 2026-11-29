@@ -7,8 +7,9 @@ phone.
 
 Run the automated part with `node tools/slop.js` (static scan of CSS, JS and HTML plus a live scan of
 every screen). Then do the manual part: look at the `tools/shoot.js` screenshots against §2. Before
-publishing a visual change, a reviewer with no context (a fresh agent with the prompt in §4) should
-score the screens 0–2 out of 10, with no high-severity tells left.
+publishing a visual change, a reviewer with no context (a fresh agent with the prompt in §5) should
+score the screens 0–2 out of 10, with no high-severity tells left. Genre conventions players expect (stars,
+pause, undo, a tool dock, bottom sheets on phones, a close button) are not tells.
 
 Sources: Anthropic's frontend-design skill and its "Improving frontend design through Skills" article,
 the Claude cookbook "Prompting for frontend aesthetics", the open rule sets
@@ -56,9 +57,9 @@ and where they do, the rule is marked ●.
 - ● No glassmorphism: `backdrop-filter` is allowed only on the one overlay that floats over the live
   map (none at the moment). (scanner: warn per use)
 - ● No coloured one-sided edge bar on cards, rows or callouts (`border-left` ≥ 2px). (scanner: fail)
-- ● Not one radius on everything. Radius follows hierarchy: 4 for small parts, 8 for cells and chips,
-  12 for panels; pills only for things that are genuinely round (toggles, progress bars). No radius
-  ≥ 24px except circles. (scanner: warn)
+- ● Not one radius on everything, and never pillowy. Radius follows size: 2 for lamps and tags, 4 for keys,
+  rows and plates, 6 for big tiles; large panels (drawers, dialogs, tickets) get chamfered corners; pills only
+  for genuinely round things. No radius ≥ 24px except circles. (scanner: warn)
 - ● No identical card grids of icon + title + caption. Lists are rows; a grid only when the items are
   the same kind of object you compare (item cells in a picker).
 - ● No cards inside cards. No icon in a rounded tile above every title.
@@ -108,12 +109,41 @@ and where they do, the rule is marked ●.
 - Focus is visible for keyboard users.
 
 ## 3. What Throughput does on purpose (keep these)
-- Chakra Petch for display: squared, machined letterforms that fit stamped part plates.
-- Safety amber as the only accent, used for selection, primary actions and goal progress.
-- Items drawn with shape = category, so colour is never the only signal.
-- Conveyor chevrons, hazard stripes on the hub, rocks and ore drawn in the canvas.
+- **Type**: Barlow + Barlow Semi Condensed (one superfamily, DIN-like plant signage) and Saira Stencil One for
+  painted signage only (logo, HUB, HOLD, stamps, the work-order number). Labels 500–600; names and numbers 700.
+- **Colour**: gunmetal with a green-grey cast, warm work-sheet white text, safety yellow for "run the line" and
+  selection only, brass for rewards, lamp green for on/met, hazard tape only where the line is stopped or
+  something is missing.
+- **Objects, not cards**: push buttons with a lip, square hardware keys, rocker switches with lamps, binder tabs,
+  folder-tab labels, a torn paper work-order slip, receipts, rubber stamps, a storeroom ledger, a radio readout,
+  taped placards, a survey-sheet map, job tickets with a perforated stub, a running line under the logo.
+- **Items drawn with shape = category**, so colour is never the only signal.
 
-## 4. Fresh-reviewer prompt (blind audit)
+## 4. Lessons from the blind reviews (what got flagged, and what fixed it)
+Four rounds took the score from 6.5 to 3 and below. Things a reviewer catches immediately:
+- Inter, a "techy" display face, three families, or every label bold → one superfamily + a stencil, weight discipline.
+- Slate-dark + one accent doing eight jobs → give each colour one job; numbers in text colour; stars in brass.
+- iOS settings rows (icon, title, grey subtitle, chevron) → keys, rocker banks, ledgers, spec lines.
+- An icon in a rounded tile above or beside every title → no tile; let the stamp, slip or machine art lead.
+- Two-up KPI tiles → work-order lines and tolerances.
+- Label + hairline + rounded rows on every sheet → give each sheet its own form (slip, ledger, receipt, manual).
+- Segmented pill with a sliding thumb / underline → binder tabs.
+- Circled (i) → a small square `?` key at the header's right edge.
+- Left-rule callouts (even thin grey ones) → an inset readout panel or a placard taped across the top.
+- Check-square on selected tiles → pressed-in tile with a lamp.
+- Dashes meaning four things → dashes only for "not built yet" and perforations.
+- Glyphs that look alike (clipboard for three ideas) or read as something else (gear like a sun, arrow like "next").
+- Clipped labels and half chips → fit whole slots; compact before clipping. Unfinished layout reads as generated.
+- Desktop as a phone column in a black void; touch words on desktop.
+- Material motion curves, scale-on-press, staggered fade-ups, pulsing rings → own curves, presses that travel
+  down, one physical moment per surface (stamp, print), a stepped beacon.
+- Generic toasts ("Welcome back", "Milestone reached") and two-fragment taglines → facts in the crew's voice.
+From the research (Factorio's GUI rework, Mini Motorways, the anti-slop rule sets): keep the steel sober (no
+rivets, rust or tape everywhere), one style per widget type everywhere, the primary action always in the same
+place, state colours with fixed meanings, contrast checked with a tool, and show the real thing (the machine,
+the item) rather than an abstract card about it.
+
+## 5. Fresh-reviewer prompt (blind audit)
 Give a new agent no context about what was changed. Ask it to act as a skeptical game UI designer,
 read every `ph-*` and several `dt-*` screenshots plus `design/system.css` and `design/ui.js`, then:
 1. score 0–10 how strongly it reads as AI-generated or template UI;
