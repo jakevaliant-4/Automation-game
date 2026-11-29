@@ -239,7 +239,7 @@ button.row:hover,button.row:active{background:var(--surface-3)}
 .picker__group{display:flex;flex-direction:column;gap:var(--s2)}
 .picker__head{position:sticky;top:-4px;z-index:1;display:flex;align-items:center;gap:8px;padding:6px 0;background:var(--surface-2);font-size:var(--fs-label);font-weight:700;color:var(--text-2)}
 .picker__head i{display:none}
-.picker__head span{display:inline-flex;padding:3px 14px 2px 8px;background:var(--surface-1);border:1px solid var(--line);clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)}
+.picker__head span{padding-bottom:3px;border-bottom:2px solid var(--line-2)}
 .picker__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:var(--s1)}
 .cell{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:80px;padding:8px 4px 6px;border-radius:var(--r-sm);background:var(--surface-3);
   font-size:12px;font-weight:700;line-height:1.15;text-align:center;color:var(--text-1);box-shadow:inset 0 1px 0 var(--hi);
@@ -249,7 +249,7 @@ button.row:hover,button.row:active{background:var(--surface-3)}
 .cell img{width:32px;height:32px}
 .cell .glyph{width:28px;height:28px;color:var(--text-2)}
 .cell.is-selected{box-shadow:inset 0 2px 4px rgba(0,0,0,.5),inset 0 0 0 2px var(--accent);background:var(--accent-soft)}
-.cell .check{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--accent);opacity:0;transition:opacity var(--t-fast)} /* lamp */
+.cell .check{display:none} /* selection is the pressed tile + outline */
 .cell .check svg,.cell .check .glyph{display:none}
 .cell.is-selected .check{opacity:1}
 .cell.is-locked{opacity:.45}
@@ -493,7 +493,7 @@ button.goal:active{transform:translateY(1px)}
 .newpiece b{flex:1;font-weight:700}
 .newpiece small{display:inline-block;margin-bottom:3px;padding:1px 6px;border-radius:var(--r-xs);background:var(--text-1);color:var(--accent-ink);font-size:var(--fs-cap);font-weight:700} /* paper tag */
 /* field label: names a group; the rule beside it shows where the group runs */
-.section-label{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:3px 14px 2px 8px;font-size:var(--fs-label);font-weight:600;color:var(--text-2);background:var(--surface-1);border:1px solid var(--line);clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)} /* a file-folder tab on the list below */
+.section-label{align-self:flex-start;display:inline-block;padding-bottom:3px;font-size:var(--fs-label);font-weight:600;color:var(--text-2);border-bottom:2px solid var(--line-2)} /* a painted label with its underline, no box */
 .meta{margin-left:10px;color:var(--text-2)} small.meta{margin-left:6px}
 /* work-order lines: item, name, quantity in a box */
 .order{display:flex;flex-direction:column;gap:1px;background:var(--line);border-radius:var(--r-sm);overflow:hidden}
@@ -627,7 +627,6 @@ button.goal:active{transform:translateY(1px)}
 .manifest img{width:26px;height:26px}
 .badge-best{font-size:var(--fs-cap);font-weight:700;padding:0 5px;border:1.5px solid currentColor;border-radius:var(--r-xs);color:var(--brass);transform:rotate(-3deg);display:inline-block} /* a small brass record stamp */
 @media (min-width:900px){
-  .sheet:not(.sheet--full){top:auto;bottom:auto;top:0;height:auto;max-height:100dvh}
   .sheet__foot{border-top:0}
 }
 @media (min-width:1000px){
@@ -662,11 +661,23 @@ button.goal:active{transform:translateY(1px)}
 .sheet__head .info-dot{margin-left:auto}
 .pause-foot{display:flex;justify-content:flex-start}
 @media (min-width:1000px){
-  .menu-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3)}
-  .menu-modes .mode{min-height:120px;flex-direction:column}
-  .menu-modes .mode__art{width:auto;height:52px;border-right:0;border-bottom:2px dashed var(--bg-0)}
-  .screen--menu .screen__body{width:min(100%,980px)}
+  .menu-modes{display:flex;flex-direction:column;gap:var(--s3)}
+  .menu-modes .mode{min-height:104px}
+  .menu-modes .mode__art{width:96px}
+  .menu-modes .mode__art .glyph{width:40px;height:40px}
+  .menu-modes .mode__txt b{font-size:28px}
+  .menu-modes .mode__txt span{font-size:var(--fs-body)}
+  .screen--menu .screen__body{width:min(100%,760px)}
+  .screen--menu .key{min-height:60px;font-size:var(--fs-body)}
   .screen--map{padding-right:440px}
+  .screen--map .omap svg{max-width:none}
+  .tool,.dock__scroll .tool{flex-direction:row;justify-content:flex-start;gap:8px;width:168px;height:52px;padding:0 10px;text-align:left}
+  .tool .lbl{margin:0;font-size:14px}
+  .tool .cost{position:absolute;right:10px;bottom:6px}
+  .tool .kbd{left:auto;right:8px;top:6px}
+  .hud .goal .gv{font-size:var(--fs-body)} .stk{font-size:var(--fs-body)}
 }
 @media (min-width:1000px){.scrim--docked{display:none}}
 .screen--menu .screen__body{justify-content:center} .screen--menu .menu-foot{margin-top:var(--s4);padding-top:0}
+.pill--accent .v{color:var(--brass)} .pill--accent .glyph{color:var(--brass)}
+.goal .glyph--sm{width:14px;height:14px;flex:none}

@@ -240,7 +240,7 @@ const PAL={};
 (function readPal(){const cs=getComputedStyle(document.documentElement);
   for(const k of ['world-void','world-ground','world-ground-2','world-grid','world-rock','world-rock-edge','ore-iron','ore-copper','ore-quartz','ore-titan','belt','belt-rail','belt-chev',
     'm-drill','m-drill-edge','m-smelt','m-smelt-edge','m-asm','m-asm-edge','m-split','m-split-edge','m-store','m-store-edge','m-tunnel','hub','fog',
-    'accent','accent-2','good','bad','warn','filter','info','text-1','text-2','text-3','surface-1','surface-3','line-2'])PAL[k]=cs.getPropertyValue('--'+k).trim();})();
+    'accent','accent-2','brass','good','bad','warn','filter','info','text-1','text-2','text-3','surface-1','surface-3','line-2'])PAL[k]=cs.getPropertyValue('--'+k).trim();})();
 const FONT_DISPLAY='"Barlow Semi Condensed",sans-serif',FONT_UI='Barlow,sans-serif',FONT_SIGN='"Saira Stencil One",sans-serif'; // SIGN: painted stencils on the map
 
 // ---------- item categories + icons ----------
@@ -1107,7 +1107,7 @@ function detailHTML(b){
 function recipeChip(rec,onClick){const b=UI.h(`<button class="chip">${itemImg(rec)}<span>${ITEMS[rec].name}</span>${G('down','glyph glyph--sm')}</button>`);b.onclick=onClick;return b;}
 function sidesChip(filters,onClick){
   const set=filters.map((f,d)=>f?itemImg(f,'ic16'):'').filter(Boolean);
-  const b=UI.h(`<button class="chip${set.length?' chip--filter':''}">${set.length?set.join(''):`${G('any','glyph glyph--sm')}<span>Even split</span>`}${G('down','glyph glyph--sm')}</button>`);
+  const b=UI.h(`<button class="chip${set.length?' chip--filter':''}">${set.length?set.join(''):`${G('slot','glyph glyph--sm')}<span>Even split</span>`}${G('down','glyph glyph--sm')}</button>`);
   b.onclick=onClick;return b;
 }
 // keep the selection card beside its machine: above it if there is room, else below; arrow points at it
@@ -1138,7 +1138,7 @@ function renderTray(){
     const art=b.type==='hub'?G('target'):`<img alt="" src="${toolIcon(b.type,b.recipe)}">`;
     const pill=b.type==='hub'?`<span class="status-pill" id="selStatus"></span>`:UI.infoBtn(detailHTML(b),'Details').replace('class="info-dot"','class="status-pill status-pill--btn" id="selStatus"');
     parts.push(UI.h(`<div class="tray__name tray__name--stack">${art}<span class="nm"><span>${b.type==='assembler'?ITEMS[b.recipe].name+`<span class="ins-mini">${recipeInputs(b.recipe)}</span>`:NAME[b.type]}</span>${pill}</span></div>`));
-    if(b.type==='assembler'){const c=UI.h(`<button class="chip">${G('grid','glyph glyph--sm')}<span>Recipe</span></button>`);c.onclick=()=>openRecipePicker(b);parts.push(c);}
+    if(b.type==='assembler'){const c=UI.h(`<button class="chip">${G('card','glyph glyph--sm')}<span>Recipe</span></button>`);c.onclick=()=>openRecipePicker(b);parts.push(c);}
     if(b.type==='splitter')parts.push(sidesChip(b.filters,()=>openSplitEditor(b)));
     if(b.type!=='hub'){const d=UI.h(`<button class="icon-btn" aria-label="Remove" style="color:var(--bad)">${G('trash')}</button>`);d.onclick=()=>{beginOp();remove(b.x,b.y);endOp();UI.sound('remove');sel=null;renderTray();};parts.push(d);}
   }else if(tool==='assembler')parts.push(recipeChip(recipe,()=>openRecipePicker(null)));
@@ -1235,8 +1235,8 @@ function costChips(c,got){return `<span class="kv">${Object.entries(c).map(([k,n
 function upgradesHTML(){
   const a=S.resActive,lab=S.bs.some(b=>b.type==='lab');
   return (S.bs.some(b=>b.type==='lab')?'':`<div class="blocked">${G('flask')}<span>No lab on site. Build one and feed it data packs.</span></div>`)+'<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
-    return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<span class="lamps" aria-label="Level ${lv}">${[0,1,2,3,4].map(k=>`<i class="${k<lv?'on':''}"></i>`).join('')}</span><small>${costChips(c,act?a.got:null)}</small></span>
-      ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a||!lab?'disabled':''}>${G('flask')}${lab?'Start':'Needs lab'}</button>`}</div>`;}).join('')+'</div>'
+    return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<span class="lamps" aria-label="Level ${lv}">${[0,1,2,3,4].map(k=>`<i class="${k<lv?'on':''}"></i>`).join('')}</span><small>${u.desc} a level</small><small>${costChips(c,act?a.got:null)}</small></span>
+      ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:(lab?`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Start</button>`:`<span class="status-pill status-pill--warn">${G('flask')}Needs lab</span>`)}</div>`;}).join('')+'</div>'
 ;
 }
 function resArt(id){if(id.startsWith('up:'))return toolIcon({belt:'belt',miner:'miner',machine:'assembler'}[id.slice(3)]);return ITEMS[id]?ICON[id]:id==='quartz'?ICON.glass:BCOST[id]?toolIcon(id):ICON.gear;}
@@ -1261,11 +1261,11 @@ function researchDetailHTML(id){
   const labs=S.bs.filter(b=>b.type==='lab').length;
   let act='';
   if(st==='open')act=busy?`<button class="btn btn--secondary btn--block" disabled>${G('flask')}<span>One project at a time</span></button>`
-    :`<button class="btn btn--primary btn--block" data-start="${x.id}">${G('flask')}<span>Research</span></button>`;
+    :`<button class="btn btn--primary btn--block" data-start="${x.id}">${G('flask')}<span>Start project, labs pull the data</span></button>`;
   else if(st==='locked')act=`<div class="lede">${G('lock','glyph glyph--sm glyph--inline')} Needs ${x.req.filter(q=>!S.res.has(q)).map(q=>RESEARCH.find(y=>y.id===q).name).join(' + ')}</div>`;
   else if(st==='active')act=`<div class="lede">${G('flask','glyph glyph--sm glyph--inline glyph--info')} ${labs?`Feed packs into your ${labs} lab${labs>1?'s':''}`:'Build a Lab and feed it packs'}</div>`;
   return `<div class="rdetail fade-in"><div class="rdetail__head"><img alt="" src="${resArt(x.id)}"><div><b>${x.name}</b><small>${x.desc}</small></div>
-    <span class="status-pill${st==='done'?' status-pill--good':st==='active'?' status-pill--warn':''}">${st==='done'?G('check')+'Done':st==='active'?Math.round(resProgress(a)*100)+'%':st==='locked'?G('lock')+'Locked':'Ready'}</span></div>
+    <span class="status-pill${st==='done'?' status-pill--good':st==='active'?' status-pill--warn':''}">${st==='done'?G('check')+'Done':st==='active'?Math.round(resProgress(a)*100)+'%':st==='locked'?G('lock')+'Locked':'Unlocked'}</span></div>
     <div class="need-list">${needs}</div>${act}</div>`;
 }
 function startResearch(id){
@@ -1347,7 +1347,7 @@ function openBook(){
 // ---------- goals sheet ----------
 function goalRow(item,mid,trail,rate,rateLbl,open){
   return `<div class="goal-item${open?' is-open':''}"><button class="row goal-item__head">${itemImg(item,'ic28')}<span class="row__label">${mid}</span><span class="row__trail">${trail}</span>${G('down','glyph glyph--sm goal-item__chev')}</button>
-    <div class="goal-item__tree">${plannerOn()?`<div class="plan-note">${G('target','glyph glyph--sm')}<span>${rateLbl}</span><b>${f1(rate)}/min</b></div>`:`<div class="plan-note">${G('grid','glyph glyph--sm')}<span>Recipe</span></div>`}${planHTML(item,plannerOn()?rate:1,plannerOn(),true)}</div></div>`;
+    <div class="goal-item__tree">${plannerOn()?`<div class="plan-note">${G('clock','glyph glyph--sm')}<span>${rateLbl}</span><b>${f1(rate)}/min</b></div>`:`<div class="plan-note">${G('grid','glyph glyph--sm')}<span>Recipe</span></div>`}${planHTML(item,plannerOn()?rate:1,plannerOn(),true)}</div></div>`;
 }
 function openGoals(){
   const body=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>');
@@ -1387,7 +1387,7 @@ function updateHud(){
   // stockpile pill: shows what the active tool costs (have / need), else the basics
   const need=BUILD.includes(tool)?BCOST[tool]:null,keys=need?Object.keys(need):(S.stock.plate?['ironOre','plate']:['ironOre']);
   const sh=keys.slice(0,2).map(k=>`<span class="stk${need&&(S.stock[k]||0)<need[k]?' is-short':''}">${itemImg(k)}<b>${fmtN(S.stock[k]||0)}</b></span>`).join('');
-  const sp=$('vStock');if(sp._h!==sh){sp._h=sh;sp.innerHTML=sh;}
+  const sp=$('vStock');if(sp._h!==sh){sp._h=sh;sp.innerHTML=sh;$('goals')._h='';}
   let h='';
   if(S.mode==='camp'){const L=LEVELS[S.level];
     h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small>`,o.got/o.qty,o.got>=o.qty?'is-done':'')).join('');
@@ -1397,9 +1397,9 @@ function updateHud(){
     h+=S.orders.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small><small class="meta">${fmtT(o.left)}</small>`,o.got/o.qty,o.left<20?'is-urgent':'')).join('');
     h+=ghostChip([0,1,2].map(i=>`<span style="width:8px;height:8px;border-radius:2px;background:${i<S.maxStrikes-S.strikes?'var(--good)':'var(--bad)'}"></span>`).join(''));
   }
-  if(S.mode!=='camp'&&S.resActive)h+=goalChip(`<span style="position:relative;display:grid"><img alt="" src="${resArt(S.resActive.id)}"><span style="position:absolute;right:-5px;bottom:-5px;color:var(--info)">${G('flask','glyph glyph--sm')}</span></span>`,`${Math.round(resProgress(S.resActive)*100)}<small>%</small>`,resProgress(S.resActive),'goal--res');
+  if(S.mode!=='camp'&&S.resActive)h+=goalChip(`${G('flask','glyph glyph--sm glyph--info')}<img alt="" src="${resArt(S.resActive.id)}">`,`${Math.round(resProgress(S.resActive)*100)}<small>%</small>`,resProgress(S.resActive),'goal--res');
   if(S.mode==='lh'){const m=MILESTONES[S.ms];
-    if(m)h+=goalChip(`<span style="position:relative;display:grid">${itemImg(m.item)}<span style="position:absolute;right:-5px;bottom:-5px;color:var(--accent)">${G('trophy','glyph glyph--sm')}</span></span>`,`${Math.min(m.n,S.shipped[m.item]||0)}<small>/${m.n}</small>`,Math.min(1,(S.shipped[m.item]||0)/m.n));
+    if(m)h+=goalChip(`${G('flag','glyph glyph--sm')}${itemImg(m.item)}`,`${Math.min(m.n,S.shipped[m.item]||0)}<small>/${m.n}</small>`,Math.min(1,(S.shipped[m.item]||0)/m.n));
     h+=S.contracts.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small><small class="meta">${fmtT(o.left)}</small>`,o.got/o.qty,o.left<30?'is-urgent':'')).join('');
   }
   const g=$('goals');
@@ -1733,17 +1733,15 @@ function routePath(pts){let d=`M${pts[0][0]},${pts[0][1]}`;
 function mapTerrain(w){
   const g=rng(WORLDS[w||0].seed),cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue('--'+n).trim();
   const cols=[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('ore-titan')]; // deposits in the canvas ore colours
-  const hatch=['#8f9cab','#c8743a','#d8ccff','#5cc8b4'],line=v('line');
-  let h=`<defs>${cols.map((c,k)=>`<pattern id="ht${w}${k}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${35+k*25})"><rect width="7" height="7" fill="${c}" opacity=".35"/><path d="M0 0V7" stroke="${hatch[k]}" stroke-width="1.4" opacity=".3"/></pattern>`).join('')}</defs>`;
+  const th=WORLDS[w].theme||{},hatch=['#8f9cab','#c8743a','#d8ccff','#5cc8b4'],line=th.grid||v('line'),edge=th.edge||v('line-2');
+  let h=`<rect x="-40" y="-40" width="440" height="680" fill="${th.g1||v('world-ground')}"/><defs>${cols.map((c,k)=>`<pattern id="ht${w}${k}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${35+k*25})"><rect width="7" height="7" fill="${c}" opacity=".35"/><path d="M0 0V7" stroke="${hatch[k]}" stroke-width="1.4" opacity=".3"/></pattern>`).join('')}</defs>`;
   for(let x=0;x<=360;x+=30)h+=`<path d="M${x} 0V600" stroke="${line}" stroke-width="1" opacity=".55"/>`;
   for(let y=0;y<=600;y+=30)h+=`<path d="M0 ${y}H360" stroke="${line}" stroke-width="1" opacity=".55"/>`;
   const blob=(cx,cy,r,n)=>{let d='';for(let k=0;k<=n;k++){const a=k/n*Math.PI*2,rr=r*(.75+g()*.5);d+=(k?'L':'M')+(cx+Math.cos(a)*rr).toFixed(1)+','+(cy+Math.sin(a)*rr*.8).toFixed(1);}return d+'Z';};
   const W0=WORLDS[w],oreK={ironOre:0,copperOre:1,quartz:2,titanOre:3},rawOf=(it,out)=>{if(oreK[it]!=null)out.add(it);else if(SMELT_OF[it])out.add(SMELT_OF[it]);else for(const k in RECIPES[it].in)rawOf(k,out);return out;};
   LEVELS.slice(W0.from,W0.to).forEach((L,j)=>{const [px,py]=W0.pts[j],ores=[...Object.keys(L.quota).reduce((o,q)=>rawOf(q,o),new Set())].slice(-2);
     ores.forEach((o,k)=>{const a=g()*Math.PI*2,d=38+k*14;h+=`<path d="${blob(px+Math.cos(a)*d,py+Math.sin(a)*d*.8,12+g()*8,9)}" fill="url(#ht${w}${oreK[o]})" stroke="${cols[oreK[o]]}" stroke-width="1" opacity=".85"/>`;});});
-  for(const [cx,cy] of [[300,500],[60,150],[300,280],[100,420]])for(let k=1;k<=3;k++){g();h+=`<path d="${blob(cx,cy,k*18,14)}" fill="none" stroke="${v('line-2')}" stroke-width="1" opacity=".7"/>`;}
-  const corner=[[332,572],[28,572],[332,40],[28,40]].sort((p,q)=>Math.min(...WORLDS[w].pts.map(t=>Math.hypot(t[0]-q[0],t[1]-q[1])))-Math.min(...WORLDS[w].pts.map(t=>Math.hypot(t[0]-p[0],t[1]-p[1]))))[0];
-  h+=`<g transform="translate(${corner[0]} ${corner[1]})" fill="none" stroke="${v('text-3')}" stroke-width="1.5"><path d="M0 -14L5 4L0 0L-5 4Z" fill="${v('text-3')}"/><text y="16" text-anchor="middle" font-size="10" font-weight="700" stroke="none" fill="${v('text-3')}">N</text></g>`;
+  for(const [cx,cy] of [[300,500],[60,150],[300,280],[100,420]])for(let k=1;k<=3;k++){g();h+=`<path d="${blob(cx,cy,k*18,14)}" fill="none" stroke="${edge}" stroke-width="1" opacity=".55"/>`;}
   return h;
 }
 let mapWorld=null;
@@ -1755,12 +1753,13 @@ function showLevels(w){
   if(w==null)w=mapWorld!=null?mapWorld:Math.max(0,worldOf(Math.min(cleared,LEVELS.length-1)));
   if(!unlocked(WORLDS[w].from))w=0;mapWorld=w;
   const introDue=w>0&&unlocked(WORLDS[w].from)&&!seenWorld(w);
-  const W0=WORLDS[w],pts=W0.pts,A=PAL.accent,local=Math.max(0,Math.min(cleared,W0.to)-W0.from);
+  const land=matchMedia('(min-width:1000px)').matches,VW0=land?600:360,VH0=land?360:600; // wide screens lay the survey sheet sideways
+  const W0=WORLDS[w],pts=land?W0.pts.map(([x,y])=>[600-y,x]):W0.pts,A=PAL.accent,local=Math.max(0,Math.min(cleared,W0.to)-W0.from);
   let nodes='';
   LEVELS.slice(W0.from,W0.to).forEach((L,j)=>{const i=W0.from+j;
     const [x,y]=pts[j],ok=unlocked(i),rec=camp[i],st=starsFor(i,rec),item=Object.keys(L.quota)[0],isNext=ok&&!rec;
     const fill=rec?'#2a2313':ok?'#1b2a38':'#141a20',stroke=rec?A:ok?PAL.info:PAL['line-2'];
-    const lx=Math.max(48,Math.min(312,x));
+    const lx=Math.max(48,Math.min(VW0-48,x));
     const nbs=[pts[j-1],pts[j+1]].filter(Boolean),avgY=nbs.reduce((a,p)=>a+p[1],0)/nbs.length,above=avgY>y+4;
     const ny=above?y-46:y+41,sy=above?y-30:y+57;
     const hex=[0,1,2,3,4,5].map(k=>{const a=Math.PI/6+k*Math.PI/3;return (x+Math.cos(a)*22).toFixed(1)+','+(y+Math.sin(a)*22).toFixed(1);}).join(' ');
@@ -1769,15 +1768,15 @@ function showLevels(w){
       <g class="hexg"><circle cx="${x}" cy="${y}" r="26" fill="transparent"/><polygon points="${hex}" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
       ${ok?`<image href="${ICON[item]}" x="${x-12}" y="${y-12}" width="24" height="24"/>`:`<g transform="translate(${x-9} ${y-9}) scale(.75)" stroke="${PAL['text-3']}" fill="none" stroke-width="2.4" stroke-linecap="round">${'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'}</g>`}</g>
       ${ok?`<text x="${lx}" y="${ny}" text-anchor="middle" class="halo onode-name" fill="${PAL['text-1']}">${L.name}</text>
-      <g class="onode-stars">${[0,1,2].map(k=>`<path transform="translate(${lx-21+k*14} ${sy-11}) scale(.5)" d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="${k<st?A:PAL['line-2']}"/>`).join('')}</g>`:''}
+      <g class="onode-stars">${[0,1,2].map(k=>`<path transform="translate(${lx-21+k*14} ${sy-11}) scale(.5)" d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="${k<st?PAL.brass:PAL['line-2']}"/>`).join('')}</g>`:''}
     </g>`;
   });
   const el=UI.h(`<div class="screen screen--map" role="main">
     <div class="screen__bar"><button class="icon-btn" id="lBack" aria-label="Back">${G('back')}</button><div class="screen__title">${W0.name}</div><span class="pill pill--accent">${G('star')}<span><span class="v">${ts}</span><span class="sub">/${LEVELS.length*3}</span></span></span></div>
     <div class="world-tabs"></div>
     <div class="world-tech"><b>${W0.tag}</b>${W0.tech.map(k=>`<img alt="${ITEMS[k].name}" title="${ITEMS[k].name}" src="${ICON[k]}">`).join('')}${W0.newTools.map(t=>`<img alt="${NAME[t]}" title="${NAME[t]}" src="${toolIcon(t)}">`).join('')}${w?`<span class="world-tech__size">${W0.w}×${W0.h}</span>`:''}</div>
-    <div class="omap fade-in"><svg viewBox="0 0 360 600" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Outposts">
-      ${mapTerrain(w)}
+    <div class="omap fade-in"><svg viewBox="0 0 ${VW0} ${VH0}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Outposts">
+      <g${land?' transform="translate(600 0) rotate(90)"':''}>${mapTerrain(w)}</g>
       <path d="${routePath(pts)}" fill="none" stroke="${PAL['line-2']}" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round"/>
       ${local>0||cleared>=W0.from?`<path d="${routePath(pts.slice(0,Math.min(local+1,pts.length)))}" fill="none" stroke="${A}" stroke-width="3.5" stroke-linecap="round"/>`:''}
       ${nodes}</svg></div></div>`);
@@ -1831,7 +1830,7 @@ function levelWin(){
     actions:[{label:'Retry',kind:'secondary',icon:'reset',onClick:()=>showBrief(i)},next?{label:'Next',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
 }
 function gameOver(){
-  S.over=true;clearRun();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
+  S.over=true;S.strikes=S.maxStrikes;clearRun();updateHud();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   const rec=S.completed>b&&S.completed>0;
   UI.modal({title:'Shift over',sub:S.time>=1?`Third miss at ${fmtT(S.time)}`:'Third order missed',stamp:{text:'Clocked out',tone:'bad'},
     body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'timecard')}<span>Orders shipped${rec?' <span class="badge-best">Record</span>':`<small class="meta">best ${b}</small>`}</span><b>${S.completed}</b></div>
