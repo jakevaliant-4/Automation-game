@@ -83,7 +83,10 @@ Files:
 ## 5. Gestures
 - Tap = place (build tool) / select (anything else) / open a dialog only through explicit buttons.
 - Tapping an existing building with any tool **selects** it → tray shows its actions (configure, rotate, delete) — the same everywhere.
-- Drag with belt tool = draw a belt that follows the finger. Drag with other build tools = paint. Drag with Delete = erase.
+- Drag with belt tool = a ghost path that follows the finger; dragging back over it shortens it; belts are built on release (one undo step). Drag with other build tools = paint. Drag with Delete = erase.
+- Choosing the Assembler tool opens the recipe picker first; the dock slot shows the recipe it will build.
+- The selection card is anchored beside the selected machine (above it, or below when there is no room) with an arrow pointing at it.
+- Dock tools activate on pointer-up with a 12px wobble allowance; never smooth-scroll the dock (it swallows the next tap on iOS).
 - Long Haul: drag with Select = pan; two fingers = pan + pinch zoom; a second finger cancels the first finger's action.
 - Aim, don't cycle: press a directional machine (new or existing) and drag toward a side to point its output there; dragging the Rotate FAB aims the selection or the next placement. Tapping the FAB still cycles.
 - Undo is the bottom-left floating button, always visible; keeps 60 steps.

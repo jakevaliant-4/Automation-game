@@ -947,6 +947,12 @@ function render(){
   // selection ring (breathing)
   if(sel&&S.bs.includes(sel)){const br=UI.reduced()?0:Math.sin(now/260)*1.5;c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,sel.x*T-1-br,sel.y*T-1-br,T+2+2*br,T+2+2*br,10);c.stroke();c.lineWidth=1;}
   else if(sel&&sel.type==='hub'){c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,HX*T-2,HY*T-2,3*T+4,3*T+4,14);c.stroke();c.lineWidth=1;}
+  // belt path being drawn: ghosts until release
+  if(drag&&drag.mode==='path'&&!(drag.tapOn&&drag.path.length===1)){
+    for(const t of pathPlan(drag.path)){if(t.skip)continue;
+      c.globalAlpha=t.short?.35:.7;drawBelt(c,{type:'belt',x:t.x,y:t.y,dir:t.dir,items:[]},time);c.globalAlpha=1;
+      c.strokeStyle=t.short?PAL.bad:'rgba(245,184,65,.9)';c.lineWidth=2;rr(c,t.x*T+1,t.y*T+1,T-2,T-2,8);c.stroke();c.lineWidth=1;}
+  }else
   // ghost
   if(hover&&BUILD.includes(tool)&&!S.over&&owns(hover.x,hover.y)){
     const {x,y}=hover,ok=canPlace(x,y,tool);
@@ -1001,18 +1007,23 @@ function buildTools(){
   const dock=$('dock');dock.innerHTML='';
   const slot=(id)=>{
     const t=TOOLS.find(x=>x.id===id);const locked=toolLocked(id);
-    const art=id==='delete'?G('trash'):id==='inspect'?G('pointer'):`<img alt="" src="${toolIcon(id)}">`;
+    const art=id==='delete'?G('trash'):id==='inspect'?G('pointer'):`<img alt="" src="${toolIcon(id,id==='assembler'?recipe:'')}">`;
     const b=UI.h(`<button class="tool${id==='delete'?' tool--danger':''}${locked?' is-locked':''}" data-tool="${id}" aria-label="${NAME[id]}" ${locked?'style="opacity:.4"':''}>
       ${art}<span class="lbl">${NAME[id]}</span>${BCOST[id]?`<span class="cost">${Object.entries(BCOST[id]).slice(0,2).map(([k,n])=>`${n}<img alt="" src="${ICON[k]}">`).join('')}</span>`:''}${locked?`<span class="lock">${G('lock','glyph glyph--sm')}</span>`:''}<span class="kbd">${t?t.key:''}</span></button>`);
     let lp=0,lpFired=false;
     b.title=NAME[id]+(t?` (${t.key})`:'');
-    b.addEventListener('pointerdown',()=>{lpFired=false;clearTimeout(lp);lp=setTimeout(()=>{lpFired=true;UI.haptic(12);UI.info(b,TOOL_INFO[id]);},450);});
-    ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>clearTimeout(lp)));
+    // activate on finger-up (not click): a tiny wobble or the dock's scroll can't swallow the tap
+    let down=null;
+    const pick=()=>{
+      if(locked){UI.info(b,`Research <b>${NAME[id]}</b> in the book.`);return;}
+      if(id==='assembler'){setTool('assembler');UI.sound('tick');openRecipePicker(null);return;}
+      setTool(id==='delete'&&tool==='delete'?'inspect':id);UI.sound('tick');};
+    b.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:performance.now()};lpFired=false;clearTimeout(lp);lp=setTimeout(()=>{lpFired=true;UI.haptic(12);UI.info(b,TOOL_INFO[id]);},450);});
+    b.addEventListener('pointermove',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>12){down=null;clearTimeout(lp);}});
+    b.addEventListener('pointerup',e=>{clearTimeout(lp);const d=down;down=null;if(!d||lpFired)return;e.preventDefault();b._upAt=performance.now();pick();});
+    ['pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>{clearTimeout(lp);if(ev==='pointercancel')down=null;}));
     b.addEventListener('contextmenu',e=>e.preventDefault());
-    b.addEventListener('click',e=>{
-      if(lpFired){e.preventDefault();return;}
-      if(locked){UI.info(b,`Research <b>${NAME[id]}</b> in the shop.`);return;}
-      setTool(tool===id&&id!=='inspect'?'inspect':id);});
+    b.addEventListener('click',e=>{if(lpFired||performance.now()-(b._upAt||0)<600){e.preventDefault();return;}pick();}); // keyboard / assistive tech
     return b;
   };
   dock.append(slot('inspect'),UI.h('<span class="dock__sep"></span>'));
@@ -1027,7 +1038,8 @@ function setTool(t){
   if(tool!=='inspect')sel=null;
   document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('is-active',b.dataset.tool===tool));
   const a=document.querySelector(`.tool[data-tool="${tool}"]`);
-  if(a&&a.parentElement.id==='dockScroll')a.scrollIntoView({behavior:UI.reduced()?'auto':'smooth',inline:'nearest',block:'nearest'});
+  if(a&&a.parentElement.id==='dockScroll'){const sc=a.parentElement,l=a.offsetLeft-sc.offsetLeft,rgt=l+a.offsetWidth;
+    if(l<sc.scrollLeft)sc.scrollLeft=l-4;else if(rgt>sc.scrollLeft+sc.clientWidth)sc.scrollLeft=rgt-sc.clientWidth+4;} // no smooth scroll: it eats the next tap
   if(changed)UI.sound('tick');
   renderTray();
 }
@@ -1075,6 +1087,20 @@ function sidesChip(filters,onClick){
   const b=UI.h(`<button class="chip${set.length?' chip--filter':''}">${set.length?set.join(''):`${G('any','glyph glyph--sm')}<span>Even split</span>`}${G('down','glyph glyph--sm')}</button>`);
   b.onclick=onClick;return b;
 }
+// keep the selection card beside its machine: above it if there is room, else below; arrow points at it
+function anchorCtx(){
+  const ctx=$('trayCtx');if(!ctx||!ctx.classList.contains('ctx--anchor'))return;
+  const b=sel;if(!b){ctx.classList.remove('ctx--anchor');return;}
+  const cr=cv.getBoundingClientRect(),sr=$('stage').getBoundingClientRect();
+  const w=b.type==='hub'?3:1,bx=b.type==='hub'?HX:b.x,by=b.type==='hub'?HY:b.y;
+  const tx=cr.left-sr.left+((bx+w/2-cam.x)*cam.z)/VW*cr.width,ty0=cr.top-sr.top+((by-cam.y)*cam.z)/VH*cr.height,ty1=cr.top-sr.top+((by+w-cam.y)*cam.z)/VH*cr.height;
+  const cw=ctx.offsetWidth,ch=ctx.offsetHeight,pad=8;
+  const above=ty0-ch-12>=pad,top=above?ty0-ch-12:Math.min(sr.height-ch-64,ty1+12);
+  const left=Math.max(pad+cw/2,Math.min(sr.width-pad-cw/2,tx));
+  const k=Math.round(left)+'|'+Math.round(top)+'|'+above;if(ctx._k===k)return;ctx._k=k;
+  ctx.style.left=left+'px';ctx.style.top=top+'px';ctx.classList.toggle('ctx--below',!above);
+  ctx.style.setProperty('--ax',Math.max(18,Math.min(cw-18,tx-(left-cw/2)))+'px');
+}
 function renderTray(){
   const ctx=$('trayCtx');if(!ctx||!S)return;
   const b=sel&&(sel.type==='hub'||S.bs.includes(sel))?sel:null;if(!b)sel=null;
@@ -1096,11 +1122,10 @@ function renderTray(){
   else if(tool==='splitter')parts.push(sidesChip(splitTpl,()=>openSplitEditor(null)));
   else if(tool==='delete')parts.push(UI.h(`<div class="tray__name" style="color:var(--bad);padding-right:8px">${G('trash')}<span>Drag to remove</span></div>`));
   ctx.classList.toggle('is-open',parts.length>0);
-  if(b){const cr=cv.getBoundingClientRect(),sr=$('stage').getBoundingClientRect();const sy=cr.top+((b.y+.5-cam.y)*cam.z)/VH*cr.height;ctx.classList.toggle('ctx--top',(sy-sr.top)/sr.height>.62);}
-  else ctx.classList.remove('ctx--top');
+  ctx.classList.remove('ctx--top');ctx.classList.toggle('ctx--anchor',!!b);
   if(!parts.length)return;
   ctx.classList.remove('is-swap');ctx.innerHTML='';parts.forEach(p=>ctx.append(p));void ctx.offsetWidth;ctx.classList.add('is-swap');
-  updateTrayStatus();
+  anchorCtx();updateTrayStatus();
 }
 function updateTrayStatus(){const el=$('selStatus');if(!el||!sel)return;const s=selStatus(sel);if(!s)return;el.className='status-pill'+(el.dataset.info?' status-pill--btn':'')+(s[0]?' status-pill--'+s[0]:'');if(el._h!==s[1]){el._h=s[1];el.innerHTML=s[1];}}
 function rotateAction(){
@@ -1113,6 +1138,7 @@ function updateRot(){renderTray();}
 
 // ---------- pickers ----------
 function recipeInputs(k){return Object.entries(RECIPES[k].in).map(([i,n])=>`${n>1?n+'×':''}<img alt="" src="${ICON[i]}">`).join('+')+`<span class="ins-rate">${f1(60/RECIPES[k].time)}/m</span>`;}
+function refreshAsmSlot(){const im=document.querySelector('.tool[data-tool="assembler"] img');if(im)im.src=toolIcon('assembler',recipe);}
 function openRecipePicker(b){
   const cur=b?b.recipe:recipe;
   const locked=new Set(ALL_RECIPES.filter(k=>!S.recipes.includes(k)));
@@ -1121,7 +1147,7 @@ function openRecipePicker(b){
     info:'Inputs, then output per minute. 3-input recipes: feed three sides.',
     body:UI.itemPicker({items,cats:CATS,icon:k=>ICON[k],name:k=>ITEMS[k].name,selected:cur,locked,inputs:recipeInputs,
       onPick:k=>{if(b){if(b.recipe!==k){beginOp();record(b.x,b.y);const old=recipe;recipe=k;setRecipeOn(b);recipe=old;endOp();}}else recipe=k;
-        trayKey='';renderTray();setTimeout(()=>sh.close(),140);}})});
+        trayKey='';renderTray();refreshAsmSlot();setTimeout(()=>sh.close(),140);}})});
 }
 function openSplitEditor(b){
   const cur=(b?b.filters:splitTpl).slice();let editing=null,saveDefault=false;
@@ -1414,6 +1440,24 @@ function act(x,y,mode,dir){
     if(mi)notify(ICON[mi[0]],`${mi[1]} more ${ITEMS[mi[0]].name}`,'bad');
     else if(tool==='miner'&&!ORE[cell(x,y).t]&&cell(x,y).t!=='rock')notify(ICON.ironOre,'Drills go on ore','bad');}
 }
+// belt path → each tile points at the next one; the last keeps the drag direction
+function pathPlan(path){
+  const out=[];let need=0;const have=S.stock.ironOre||0;
+  for(let i=0;i<path.length;i++){const q=path[i],n=path[i+1],pv=path[i-1];
+    const dir=n?(n.x>q.x?0:n.x<q.x?2:n.y>q.y?1:3):pv?(q.x>pv.x?0:q.x<pv.x?2:q.y>pv.y?1:3):gdir;
+    const c=cell(q.x,q.y),e=c&&c.b,skip=!c||c.t==='rock'||!owns(q.x,q.y)||(e&&e.type!=='belt');
+    if(!skip&&!e)need++;
+    out.push({x:q.x,y:q.y,dir,skip,short:!skip&&!e&&need>have});}
+  return out;
+}
+function commitPath(path){
+  let n=0,short=false;
+  for(const t of pathPlan(path)){if(t.skip)continue;const e=cell(t.x,t.y).b;
+    if(e&&e.type==='belt'){if(e.dir!==t.dir){record(t.x,t.y);e.dir=t.dir;n++;}continue;}
+    if(place(t.x,t.y,'belt',t.dir)){cell(t.x,t.y).b.born=NOW();n++;}else short=true;}
+  if(n){UI.sound('place');UI.haptic(10);}
+  if(short){const mi=missing(BCOST.belt);if(mi)notify(ICON[mi[0]],`${mi[1]} more ${ITEMS[mi[0]].name}`,'bad');UI.sound('bad');}
+}
 function canHand(p){const c=cell(p.x,p.y);return !!(c&&!c.b&&ORE[c.t]&&owns(p.x,p.y)&&!S.over);}
 function handStep(dt){
   if(drag&&drag.mode==='pend'&&NOW()-drag.t0>=280){curOps=null;drag={mode:'mine',p:drag.p,sx:drag.sx,sy:drag.sy,cx:drag.cx,cy:drag.cy,acc:0,t0:NOW()-120};UI.haptic(8);}
@@ -1445,11 +1489,12 @@ cv.addEventListener('pointerdown',e=>{
   if(S.mode==='lh'&&!owns(p.x,p.y)){drag=null;curOps=null;claimPlot(p.x,p.y);return;}
   const ex=cell(p.x,p.y).b;
   if(tool==='inspect'){drag={mode:'select',p};return;}
-  if(ex){drag={mode:'place',last:p,start:p,tapOn:ex};return;}
+  if(ex){drag=tool==='belt'?{mode:'path',path:[{x:p.x,y:p.y}],last:p,tapOn:ex}:{mode:'place',last:p,start:p,tapOn:ex};return;}
   if(canHand(p)&&BUILD.includes(tool)){sel=null;drag={mode:'pend',p,sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,t0:NOW()};return;}
   startPlace(p);
 });
 function startPlace(p){
+  if(tool==='belt'){sel=null;drag={mode:'path',path:[{x:p.x,y:p.y}],last:p};return;}
   sel=null;drag={mode:'place',last:p,start:p};act(p.x,p.y,'place',gdir);
   const nb=cell(p.x,p.y).b;if(nb&&AIMABLE(nb.type))drag={mode:'aim',b:nb,p,moved:true,rec:true,placed:true};
 }
@@ -1466,12 +1511,15 @@ cv.addEventListener('pointermove',e=>{
   const p=tileOf(e);const inside=!!cell(p.x,p.y);
   if(e.pointerType==='mouse'||drag)hover=inside?p:null;
   if(!drag||!inside||drag.mode==='select')return;
+  if(drag.mode==='path'&&drag.tapOn&&(p.x!==drag.last.x||p.y!==drag.last.y))drag.tapOn=null;
   while(drag.last.x!==p.x||drag.last.y!==p.y){
     drag.tapOn=null;
     const dx=Math.sign(p.x-drag.last.x),dy=Math.sign(p.y-drag.last.y);
     const nx=dx?drag.last.x+dx:drag.last.x,ny=dx?drag.last.y:drag.last.y+dy;
     const d=dx>0?0:dx<0?2:dy>0?1:3;
-    if(drag.mode==='place'&&tool==='belt'){const pb=cell(drag.last.x,drag.last.y)?.b;if(pb&&pb.type==='belt'&&pb.dir!==d){record(drag.last.x,drag.last.y);pb.dir=d;}gdir=d;}
+    if(drag.mode==='path'){ // dragging back over the path shortens it
+      const i=drag.path.findIndex(q=>q.x===nx&&q.y===ny);if(i>=0)drag.path.length=i+1;else drag.path.push({x:nx,y:ny});
+      drag.last={x:nx,y:ny};gdir=d;UI.haptic(3);continue;}
     drag.last={x:nx,y:ny};
     if(drag.mode==='place'&&tool==='tunnel')continue;
     act(nx,ny,drag.mode,gdir);
@@ -1486,6 +1534,7 @@ function endDrag(e){
   if(drag.mode==='pan'){if(!drag.moved&&cell(drag.p.x,drag.p.y)){if(S.mode==='lh'&&!owns(drag.p.x,drag.p.y))claimPlot(drag.p.x,drag.p.y);else selectAt(drag.p);}drag=null;return;}
   if(drag.mode==='select'){selectAt(drag.p);drag=null;endOp();return;}
   if(drag.mode==='aim'){const d=drag;drag=null;endOp();if(!d.placed&&(!d.moved||tool==='inspect')){sel=d.b;UI.sound('tick');}renderTray();if(e&&e.pointerType!=='mouse')hover=null;return;}
+  if(drag.mode==='path'&&!(drag.tapOn&&drag.path.length===1)){commitPath(drag.path);drag=null;endOp();renderTray();if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.tapOn){const b=drag.tapOn;drag=null;curOps=null;sel=b;UI.sound('tick');renderTray();if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='place'&&tool==='tunnel'&&e&&drag.start){
     const p=tileOf(e),s0=drag.start;
@@ -1850,7 +1899,7 @@ function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(S&&!screenEl)handStep(dt);
   if(S&&!S.paused&&!S.over)for(let i=0;i<S.speed;i++){step(dt);if(S.over)break;}
-  if(S&&!screenEl)try{render();}catch(err){console.error(err);}
+  if(S&&!screenEl)try{render();if(sel)anchorCtx();}catch(err){console.error(err);}
   uiT+=dt;if(uiT>.2){uiT=0;updateUI();}
   if(S&&S.mode==='lh'){saveT+=dt;if(saveT>10){saveT=0;lhSave();}}
   runT+=dt;if(runT>3){runT=0;saveRun();}

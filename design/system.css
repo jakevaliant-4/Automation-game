@@ -394,7 +394,7 @@ button.goal:active{transform:scale(.96)}
 .status-pill--good{color:var(--good)!important} .status-pill--bad{color:var(--bad)!important} .status-pill--warn{color:var(--warn)!important}
 .status-pill .glyph{width:13px;height:13px}
 .dock{display:flex;align-items:stretch;gap:var(--s1);padding:4px var(--gutter-r) 4px var(--gutter);width:min(100%,var(--maxw));margin:0 auto}
-.dock__scroll{flex:1;min-width:0;display:flex;gap:var(--s1);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;
+.dock__scroll{flex:1;min-width:0;display:flex;gap:var(--s1);overflow-x:auto;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 10px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 10px,#000 calc(100% - 14px),transparent);padding:0 6px}
 .dock__scroll::-webkit-scrollbar{display:none}
 .dock__sep{width:1px;background:var(--line);margin:8px 2px;flex:none}
@@ -513,3 +513,10 @@ button.goal:active{transform:scale(.96)}
 .feed__by{display:inline-flex;align-items:center;gap:2px;margin-left:auto;color:var(--text-1);font-weight:700}
 .feed__by .glyph{transform:rotate(180deg);color:var(--text-3)}
 .ins-rate{margin-left:4px;color:var(--text-2);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* selection card anchored to its machine (arrow points at it) */
+.ctx.ctx--anchor{bottom:auto;transform:translate(-50%,6px) scale(.96);transition:opacity var(--t-tray) var(--ease-std),transform var(--t-tray) var(--ease-out),left 120ms var(--ease-std),top 120ms var(--ease-std)}
+.ctx.ctx--anchor.is-open{transform:translate(-50%,0)}
+.ctx.ctx--anchor::after{content:"";position:absolute;left:var(--ax,50%);bottom:-6px;width:12px;height:12px;margin-left:-6px;background:var(--glass);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.ctx.ctx--anchor.ctx--below::after{bottom:auto;top:-6px;transform:rotate(225deg)}
+.tool{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
