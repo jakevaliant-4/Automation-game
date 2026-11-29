@@ -239,7 +239,7 @@ button.row:hover,button.row:active{background:var(--surface-3)}
 .picker__group{display:flex;flex-direction:column;gap:var(--s2)}
 .picker__head{position:sticky;top:-4px;z-index:1;display:flex;align-items:center;gap:8px;padding:6px 0;background:var(--surface-2);font-size:var(--fs-label);font-weight:700;color:var(--text-2)}
 .picker__head i{display:none}
-.picker__head span{font-family:var(--font-sign);font-size:15px;font-weight:400}
+.picker__head span{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 8px;font-family:var(--font-display);font-size:var(--fs-label);font-weight:700;color:var(--text-1);background:var(--surface-4);border-radius:var(--r-xs)}
 .picker__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:var(--s1)}
 .cell{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:80px;padding:8px 4px 6px;border-radius:var(--r-sm);background:var(--surface-3);
   font-size:12px;font-weight:700;line-height:1.15;text-align:center;color:var(--text-1);box-shadow:inset 0 1px 0 var(--hi);
@@ -374,8 +374,8 @@ button.goal:active{transform:translateY(1px)}
 /* ---------- goals + production tree ---------- */
 .plan-note{display:flex;align-items:center;gap:6px;font-size:var(--fs-label);color:var(--text-2)}
 .plan-note b{margin-left:auto;color:var(--text-1);font-family:var(--font-display);font-size:var(--fs-body);font-weight:700}
-.goal-list{display:flex;flex-direction:column;gap:1px;background:var(--line);border-radius:var(--r-sm);overflow:hidden}
-.goal-item{background:var(--surface-3)}
+.goal-list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.goal-item{border-bottom:1px solid var(--line)}
 .goal-item__head{background:transparent}
 .goal-item__chev{transition:transform var(--t-tray) var(--ease-std)}
 .goal-item.is-open .goal-item__chev{transform:rotate(180deg)}
@@ -493,11 +493,12 @@ button.goal:active{transform:translateY(1px)}
 .newpiece b{flex:1;font-weight:700}
 .newpiece small{display:inline-block;margin-bottom:3px;padding:1px 6px;border-radius:var(--r-xs);background:var(--text-1);color:var(--accent-ink);font-size:var(--fs-cap);font-weight:700} /* paper tag */
 /* field label: names a group; the rule beside it shows where the group runs */
-.section-label{align-self:flex-start;font-family:var(--font-sign);font-size:15px;font-weight:400;color:var(--text-2);letter-spacing:.01em} /* stencilled shelf tag */
+.section-label{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 8px;font-family:var(--font-display);font-size:var(--fs-label);font-weight:700;color:var(--text-1);background:var(--surface-4);border-radius:var(--r-xs);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
+.section-label::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--bg-0);box-shadow:inset 0 1px 0 rgba(255,255,255,.15)} /* a painted shelf tag with one rivet */
 .meta{margin-left:10px;color:var(--text-2)} small.meta{margin-left:6px}
 /* work-order lines: item, name, quantity in a box */
-.order{display:flex;flex-direction:column;gap:1px;background:var(--line);border-radius:var(--r-sm);overflow:hidden}
-.order__line{display:flex;align-items:center;gap:var(--s3);min-height:48px;padding:0 var(--s3);background:var(--surface-3);font-weight:500}
+.order{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.order__line{display:flex;align-items:center;gap:var(--s3);min-height:48px;padding:0 var(--s1);border-bottom:1px solid var(--line);font-weight:500}
 .order__line img{width:28px;height:28px}
 .order__line span{flex:1}
 .order__line b{font-family:var(--font-display);font-size:var(--fs-num);min-width:52px;text-align:right}
@@ -555,8 +556,8 @@ button.goal:active{transform:translateY(1px)}
 .switches{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:var(--s3) var(--s2);padding:var(--s3) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .switches button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:var(--fs-cap);font-weight:600;color:var(--text-2);text-align:center;line-height:1.2}
 /* blocked plate: something is missing on site */
-.blocked{display:flex;align-items:center;gap:var(--s3);padding:calc(var(--s3) + 8px) var(--s3) var(--s3);border-radius:var(--r-xs);background:var(--surface-3);font-weight:600;position:relative;overflow:hidden}
-.blocked::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:var(--hazard)}
+.blocked{display:flex;align-items:center;gap:var(--s3);padding:var(--s3);border:1px solid var(--line-2);border-radius:var(--r-xs);font-weight:600;position:relative}
+.blocked::before{content:"";width:10px;height:10px;flex:none;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px rgba(255,159,58,.18)} /* amber lamp: waiting on something */
 /* recipe line in the manual: inputs, machine, output with numbers */
 .spec{display:flex;align-items:center;gap:var(--s2);min-height:52px;border-bottom:1px solid var(--line);font-weight:600}
 .spec__io{display:flex;align-items:center;gap:2px;font-size:var(--fs-label);color:var(--text-2)}
@@ -709,3 +710,12 @@ button.newpiece .glyph{color:var(--text-2);margin-left:auto}
   .tool .cost{position:static}
   .tool .kbd{left:5px;right:auto;top:4px;border:0;font-family:var(--font-sign);font-size:13px;color:var(--text-3)}
 }
+
+.mode__art--no{font-family:var(--font-sign);font-size:18px;color:var(--text-1)}
+.lamps--lg i{width:12px;height:12px}
+.lamps i.on-good{background:var(--good)}
+.rnode--open .rnode__art::before{box-shadow:0 0 0 2px var(--bg-0),0 0 0 3px var(--line-2)} /* lamp in its bezel */
+.stars .off{color:var(--line-2)}
+.ledger b{margin-left:auto}
+.pause-foot .btn{padding-left:var(--s1)}
+.cell .ins{flex-wrap:wrap;justify-content:center;max-width:100%}
