@@ -1469,11 +1469,11 @@ function commitPath(path){
   if(short){const mi=missing(BCOST.belt);if(mi)notify(ICON[mi[0]],`${mi[1]} more ${ITEMS[mi[0]].name}`,'bad');UI.sound('bad');}
 }
 // machine sounds: only for buildings on screen, each kind rate-limited, a global cap so 40 drills don't roar
-const SFX_GAP={drill:150,smelt:230,craft:190,stamp:320,pack:300,lab:260};let sfxLast={},sfxWin=0,sfxN=0;
+const SFX_GAP={drill:320,smelt:450,craft:380,stamp:600,pack:600,lab:500};let sfxLast={},sfxWin=0,sfxN=0;
 function msfx(b,name){
   if(UI.muted||!UI.machineSounds||screenEl)return;
   const now=performance.now();if(now-(sfxLast[name]||0)<SFX_GAP[name])return;
-  if(now-sfxWin>1000){sfxWin=now;sfxN=0;}if(sfxN>=9)return;
+  if(now-sfxWin>1000){sfxWin=now;sfxN=0;}if(sfxN>=4)return;
   const vx=(b.x+.5-cam.x)*cam.z,vy=(b.y+.5-cam.y)*cam.z;if(vx<-1||vy<-1||vx>VW+1||vy>VH+1)return;
   sfxLast[name]=now;sfxN++;UI.sound(name);
 }

@@ -242,14 +242,14 @@ function ambient(work,belts){
     const lfo=ac.createOscillator(),lg=ac.createGain();lfo.frequency.value=.23;lg.gain.value=40;lfo.connect(lg).connect(lp.frequency);
     o1.connect(lp);o2.connect(lp);o1.start();o2.start();lfo.start();
     const rat=ac.createGain();rat.gain.value=0.0001;rat.connect(bus);
-    const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1800;bp.Q.value=.9;bp.connect(rat);
+    const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1100;bp.Q.value=.9;bp.connect(rat);
     const ns=ac.createBufferSource();ns.buffer=noiseBuf;ns.loop=true;
     const am=ac.createGain();am.gain.value=.5;const tick=ac.createOscillator(),tg=ac.createGain();tick.type='square';tick.frequency.value=9;tg.gain.value=.5;tick.connect(tg).connect(am.gain);
     ns.connect(am).connect(bp);ns.start();tick.start();
     amb={hum,rat};}
   const t=ac.currentTime;
-  amb.hum.gain.setTargetAtTime(on?Math.max(0.0001,.022*work):0.0001,t,.6);
-  amb.rat.gain.setTargetAtTime(on?Math.max(0.0001,.012*belts):0.0001,t,.4);
+  amb.hum.gain.setTargetAtTime(on?Math.max(0.0001,.007*work):0.0001,t,.8);
+  amb.rat.gain.setTargetAtTime(on?Math.max(0.0001,.003*belts):0.0001,t,.8);
 }
 function setMachineSounds(v){machinesOn=v;try{localStorage.setItem('throughput-msfx',v?'1':'0');}catch(e){}if(!v)ambient(0,0);}
 function sound(name){
@@ -266,16 +266,17 @@ function sound(name){
     case 'win':[523,659,784,1047].forEach((f,i)=>tone(f,null,.22,'triangle',.05,i*.09));break;
     case 'fail':tone(330,220,.35,'triangle',.05);break;
     // ---- factory ----
-    case 'drill':if(!machinesOn)return;tone(jit(95),55,.09,'triangle',.05);noise(.07,'bandpass',jit(1300,.15),700,2.2,.035);break;
-    case 'smelt':if(!machinesOn)return;noise(.28,'lowpass',380,jit(1600,.1),.8,.035);noise(.18,'highpass',5200,null,.7,.008,.06);break;
-    case 'craft':if(!machinesOn)return;tone(jit(2300,.08),null,.018,'square',.012);tone(jit(130),70,.08,'triangle',.06,.03);noise(.13,'highpass',jit(3200,.1),5200,.6,.022,.07);break;
-    case 'stamp':if(!machinesOn)return;tone(70,45,.14,'triangle',.08);clang(jit(410,.04),.03,.01);noise(.2,'highpass',2600,4800,.6,.02,.05);break;
-    case 'lab':if(!machinesOn)return;[0,.07,.15].forEach((d,i)=>tone(jit(520+i*170,.1),jit(900+i*200,.1),.06,'sine',.022,d));break;
-    case 'dig':noise(.09,'bandpass',jit(700,.2),300,1.4,.07);tone(jit(120,.1),70,.07,'triangle',.05);break;
-    case 'lift':tone(300,620,.12,'sine',.035);noise(.08,'highpass',2400,null,.7,.012);break;
-    case 'drop':tone(180,80,.1,'triangle',.08);noise(.05,'bandpass',900,null,1.5,.03);tone(1900,null,.02,'square',.01,.02);break;
-    case 'path':{const n=Math.min(8,arguments[1]||1);for(let i=0;i<n;i++)tone(jit(1900-i*60,.04),null,.016,'square',.011,i*.035);tone(200,95,.09,'triangle',.08,n*.035);break;}
-    case 'pack':tone(880,1320,.08,'sine',.03);tone(1320,null,.1,'sine',.025,.07);break;
+    // machine cues are deliberately quiet: texture under the UI sounds, never on top of them
+    case 'drill':if(!machinesOn)return;tone(jit(95),55,.08,'triangle',.02);noise(.05,'bandpass',jit(900,.15),600,2,.008);break;
+    case 'smelt':if(!machinesOn)return;noise(.22,'lowpass',300,jit(900,.1),.7,.012);break;
+    case 'craft':if(!machinesOn)return;tone(jit(130),70,.07,'triangle',.025);tone(jit(1500,.08),null,.012,'sine',.006,.02);break;
+    case 'stamp':if(!machinesOn)return;tone(70,45,.12,'triangle',.035);clang(jit(410,.04),.009,.01);break;
+    case 'lab':if(!machinesOn)return;[0,.08].forEach((d,i)=>tone(jit(520+i*170,.1),jit(800+i*200,.1),.05,'sine',.008,d));break;
+    case 'dig':noise(.07,'bandpass',jit(650,.2),300,1.4,.03);tone(jit(120,.1),70,.06,'triangle',.025);break;
+    case 'lift':tone(300,620,.1,'sine',.025);break;
+    case 'drop':tone(180,80,.09,'triangle',.05);break;
+    case 'path':{const n=Math.min(6,arguments[1]||1);for(let i=0;i<n;i++)tone(jit(1500-i*50,.04),null,.014,'sine',.008,i*.035);tone(200,95,.08,'triangle',.05,n*.035);break;}
+    case 'pack':if(!machinesOn)return;tone(880,1320,.07,'sine',.01);tone(1320,null,.08,'sine',.008,.06);break;
   }
 }
 function setMuted(m){muted=m;if(m)ambient(0,0);try{localStorage.setItem('throughput-mute',m?'1':'0');}catch(e){}}
