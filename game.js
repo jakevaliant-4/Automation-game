@@ -957,8 +957,8 @@ function render(){
       c.font=`400 13px ${FONT_SIGN}`;c.textAlign='center';c.textBaseline='middle';const lw=c.measureText('HOLD').width+14;
       c.fillStyle='rgba(12,16,21,.9)';rr(c,cx-lw/2,cy-T*.95-10,lw,20,10);c.fill();c.fillStyle=PAL.accent;c.fillText('HOLD',cx,cy-T*.95);c.lineWidth=1;}}
   // selection ring (breathing)
-  if(sel&&S.bs.includes(sel)){const br=UI.reduced()?0:Math.sin(now/260)*1.5;c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,sel.x*T-1-br,sel.y*T-1-br,T+2+2*br,T+2+2*br,10);c.stroke();c.lineWidth=1;}
-  else if(sel&&sel.type==='hub'){c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,HX*T-2,HY*T-2,3*T+4,3*T+4,14);c.stroke();c.lineWidth=1;}
+  if(sel&&S.bs.includes(sel)){const br=UI.reduced()?0:Math.sin(now/260)*1.5;c.strokeStyle=PAL['text-1'];c.lineWidth=2.5;rr(c,sel.x*T-1-br,sel.y*T-1-br,T+2+2*br,T+2+2*br,10);c.stroke();c.lineWidth=1;}
+  else if(sel&&sel.type==='hub'){c.strokeStyle=PAL['text-1'];c.lineWidth=2.5;rr(c,HX*T-2,HY*T-2,3*T+4,3*T+4,14);c.stroke();c.lineWidth=1;}
   if(drag&&drag.mode==='move'){const d=drag,b=d.b,ok=canMoveTo(b,d.to.x,d.to.y);
     c.strokeStyle=PAL['line-2'];c.setLineDash([4,4]);c.lineWidth=2;rr(c,d.from.x*T+3,d.from.y*T+3,T-6,T-6,8);c.stroke();c.setLineDash([]);
     c.save();c.globalAlpha=.85;c.translate((d.to.x+.5)*T,(d.to.y+.5)*T);c.scale(1.1,1.1);c.translate(-(d.to.x+.5)*T,-(d.to.y+.5)*T);
@@ -1160,7 +1160,7 @@ function rotateAction(){
 }
 
 // ---------- pickers ----------
-function recipeInputs(k){return Object.entries(RECIPES[k].in).map(([i,n])=>`${n>1?n+'×':''}<img alt="" src="${ICON[i]}">`).join('+')+`<span class="ins-rate">${f1(60/RECIPES[k].time)}/m</span>`;}
+function recipeInputs(k){return Object.entries(RECIPES[k].in).map(([i,n])=>`${n>1?n+'×':''}<img alt="" src="${ICON[i]}">`).join('+')+`<span class="ins-rate">${f1(60/RECIPES[k].time)}/min</span>`;}
 function refreshAsmSlot(){const im=document.querySelector('.tool[data-tool="assembler"] img');if(im)im.src=toolIcon('assembler',recipe);}
 function openRecipePicker(b){
   const cur=b?b.recipe:recipe;
@@ -1207,7 +1207,7 @@ function openSplitEditor(b){
   body.append(cross,pick);
   if(b){const row=UI.h(`<button class="row">${G('tag')}<span class="row__label">Use for new splitters</span><span class="switch"></span></button>`);
     row.onclick=()=>{saveDefault=!saveDefault;row.querySelector('.switch').classList.toggle('is-on',saveDefault);UI.sound('tick');};body.append(row);}
-  const foot=UI.h(`<div style="display:contents"><button class="btn btn--secondary">${G('reset')}<span>Reset</span></button><button class="btn btn--primary">${G('check')}<span>Done</span></button></div>`);
+  const foot=UI.h(`<div style="display:contents"><button class="btn btn--secondary">${G('reset')}<span>Clear filters</span></button><button class="btn btn--primary">${G('check')}<span>Lock in</span></button></div>`);
   const [bReset,bDone]=foot.querySelectorAll('button');
   const sh=UI.sheet({title:'Splitter',sub:b?'Filter each side':'New splitters',iconSrc:toolIcon('splitter'),size:'full',
     info:'An item leaves by the side set to it. Anything else shares the <b>Any</b> sides. Full machines are skipped.',body,foot});
@@ -1235,8 +1235,8 @@ function costChips(c,got){return `<span class="kv">${Object.entries(c).map(([k,n
 function upgradesHTML(){
   const a=S.resActive,lab=S.bs.some(b=>b.type==='lab');
   return (S.bs.some(b=>b.type==='lab')?'':`<div class="blocked">${G('flask')}<span>No lab on site. Build one and feed it data packs.</span></div>`)+'<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
-    return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<span class="lamps" aria-label="Level ${lv}">${[0,1,2,3,4].map(k=>`<i class="${k<lv?'on':''}"></i>`).join('')}</span><small>${u.desc} a level</small><small>${costChips(c,act?a.got:null)}</small></span>
-      ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:(lab?`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Start</button>`:`<span class="status-pill status-pill--warn">${G('flask')}Needs lab</span>`)}</div>`;}).join('')+'</div>'
+    return `<div class="row${lab?'':' is-idle'}"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<span class="lamps" aria-label="Level ${lv}">${[0,1,2,3,4].map(k=>`<i class="${k<lv?'on':''}"></i>`).join('')}</span><small>${u.desc} a level</small><small>${costChips(c,act?a.got:null)}</small></span>
+      ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:(lab?`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Start</button>`:'')}</div>`;}).join('')+'</div>'
 ;
 }
 function resArt(id){if(id.startsWith('up:'))return toolIcon({belt:'belt',miner:'miner',machine:'assembler'}[id.slice(3)]);return ITEMS[id]?ICON[id]:id==='quartz'?ICON.glass:BCOST[id]?toolIcon(id):ICON.gear;}
@@ -1317,7 +1317,7 @@ function plannerPanel(){
   draw();return el;
 }
 function stockHTML(){
-  const cell=k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b>${fmtN(S.stock[k]||0)}</b></div>`;
+  const cell=k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span><b>${fmtN(S.stock[k]||0)}</b></div>`;
   return CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
     return `<div class="picker__group"><div class="picker__head"><span>${c.name}</span></div><div class="ledger">${ids.map(cell).join('')}</div></div>`;}).join('')
     +`<div class="section-label">Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
@@ -1355,7 +1355,7 @@ function openGoals(){
   let rows=[];
   if(S.mode==='camp'){const L=LEVELS[S.level];title=L.name;sub=`Outpost ${S.level+1}`;
     body.append(UI.h(`<div class="quote">${G('radio')}<span>${L.brief}</span></div>`));
-    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<i></i>`,`<b>${o.got}/${o.qty}</b>`,o.qty/(L.par.time/60),`3-star pace, ${L.par.time} s`));
+    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}`,`<b>${o.got}<small>/${o.qty}</small></b>`,o.qty/(L.par.time/60),`3-star pace, ${L.par.time}s`));
   }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()}<span class="meta">${G('clock','glyph glyph--sm glyph--inline')} ${fmtT(S.nextOrder)}</span>`;
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
   }else{title='Kessa Station';const m=MILESTONES[S.ms];sub=`Milestone ${Math.min(S.ms+1,MILESTONES.length)} of ${MILESTONES.length}`;
@@ -1368,7 +1368,7 @@ function openGoals(){
   const list=UI.h(`<div class="goal-list">${rows.join('')}</div>`);
   list.querySelectorAll('.goal-item__head').forEach(b=>b.onclick=()=>{b.parentElement.classList.toggle('is-open');UI.sound('tick');});
   body.append(list);
-  if(S.mode==='camp'){const L=LEVELS[S.level];body.append(UI.h(`<div style="display:flex;flex-direction:column;gap:var(--s2)"><div class="section-label">For stars</div>${parLines(L,loadCamp()[S.level],{t:S.time,c:buildCost()})}</div>`));}
+  if(S.mode==='camp'){const L=LEVELS[S.level];body.append(UI.h(`<div style="display:flex;flex-direction:column;gap:var(--s2)"><div class="section-label">Inspection</div>${parLines(L,loadCamp()[S.level],{t:S.time,c:buildCost()})}</div>`));}
   if(S.mode!=='camp'&&S.resActive)body.append(UI.h(`<div class="rdetail"><div class="rdetail__head"><img alt="" src="${resArt(S.resActive.id)}"><div><b>${S.resActive.id.startsWith('up:')?UPG.find(u=>'up:'+u.id===S.resActive.id).name:RESEARCH.find(x=>x.id===S.resActive.id).name}</b><small>Research, fed by labs</small></div><span class="status-pill status-pill--warn">${Math.round(resProgress(S.resActive)*100)}%</span></div>${costChips(resCost(S.resActive.id),S.resActive.got)}</div>`));
   if(S.mode==='shift')body.append(UI.h(`<div class="order"><div class="order__line">${G('warn','glyph glyph--lg')}<span>Misses left<small class="meta">of ${S.maxStrikes}</small></span><b>${S.maxStrikes-S.strikes}</b></div><div class="order__line">${G('timecard','glyph glyph--lg')}<span>Orders shipped</span><b>${S.completed}</b></div></div>`));
   UI.sheet({title,sub,body,size:'full'});
@@ -1383,6 +1383,15 @@ function parLines(L,rec,run){
 // ---------- HUD ----------
 function goalChip(img,val,pct,cls,barCls){return `<button class="goal ${cls||''}">${img}<span class="gl"><span class="gv">${val}</span><span class="bar ${barCls||''}"><i style="width:${Math.round(pct*100)}%"></i></span></span></button>`;}
 function ghostChip(inner,cls){return `<button class="goal goal--ghost ${cls||''}">${inner}</button>`;}
+// goal chips: full, then compact (no bars), then as many whole chips as fit plus a "+N" chip; never half a chip
+function fitGoals(g){
+  g.classList.remove('is-compact');[...g.children].forEach(k=>k.hidden=false);g.querySelector('.goal--more')?.remove();
+  if(g.scrollWidth<=g.clientWidth+1)return;
+  g.classList.add('is-compact');if(g.scrollWidth<=g.clientWidth+1)return;
+  const kids=[...g.children].filter(k=>!k.classList.contains('goal--stack')),room=g.clientWidth-44;let used=0,hid=0;
+  for(const k of kids){used+=k.offsetWidth+4;if(used>room){k.hidden=true;hid++;}}
+  if(hid){const m=UI.h(`<button class="goal goal--ghost goal--more" aria-label="${hid} more goals">+${hid}</button>`);m.onclick=openGoals;g.append(m);}
+}
 function updateHud(){
   // stockpile pill: shows what the active tool costs (have / need), else the basics
   const need=BUILD.includes(tool)?BCOST[tool]:null,keys=need?Object.keys(need):(S.stock.plate?['ironOre','plate']:['ironOre']);
@@ -1403,7 +1412,7 @@ function updateHud(){
     h+=S.contracts.map(o=>goalChip(itemImg(o.item),`${o.got}<small>/${o.qty}</small><small class="meta">${fmtT(o.left)}</small>`,o.got/o.qty,o.left<30?'is-urgent':'')).join('');
   }
   const g=$('goals');
-  if(g._h!==h){g._h=h;g.innerHTML=h;g.querySelectorAll('button').forEach(b=>b.onclick=openGoals);g.classList.remove('is-compact');if(g.scrollWidth>g.clientWidth+1)g.classList.add('is-compact');}
+  if(g._h!==h){g._h=h;g.innerHTML=h;g.querySelectorAll('button').forEach(b=>b.onclick=openGoals);fitGoals(g);}
 }
 function updateUI(){
   if(!S)return;
@@ -1451,8 +1460,8 @@ function claimPlot(x,y){
   UI.modal({title:'Claim plot',sub:`6 × 6 tiles, plot ${a+1}, ${b+1}`,body:`<div style="display:flex;gap:var(--s4);align-items:center"><div class="plotmap">${cells.join('')}</div>
     <div class="receipt" style="flex:1">${line(itemImg('ironOre','ic16'),'Iron',cnt.iron)}${line(itemImg('copperOre','ic16'),'Copper',cnt.copper)}${line(itemImg('quartz','ic16'),'Quartz',cnt.quartz)}${line(G('rock'),'Rock',cnt.rock)}${cnt.iron+cnt.copper+cnt.quartz+cnt.rock?'':'<div class="receipt__row"><span>Open ground</span></div>'}</div></div>
     <div class="order"><div class="order__line">${G('plot','glyph glyph--lg')}<span>Deed costs</span><span style="flex:none" class="kv">${bundleHTML(cost,canAfford(cost)?'':'is-short')}</span></div></div>`,dismissable:true,onClose:()=>{S.paused=was;updateUI();},
-    actions:[{label:'Cancel',kind:'secondary',onClick:()=>{S.paused=was;updateUI();}},
-      {label:'Claim',kind:'primary',icon:'plot',disabled:!canAfford(cost),onClick:()=>{payC(cost);S.bought++;S.owned.add(a+','+b);lhSave();UI.sound('reward');UI.toast('plot','Plot claimed','good');S.paused=was;updateUI();}}]});
+    actions:[{label:'Leave it',kind:'secondary',onClick:()=>{S.paused=was;updateUI();}},
+      {label:'Sign deed',kind:'primary',icon:'plot',disabled:!canAfford(cost),onClick:()=>{payC(cost);S.bought++;S.owned.add(a+','+b);lhSave();UI.sound('reward');UI.toast('plot','Plot claimed','good');S.paused=was;updateUI();}}]});
 }
 function act(x,y,mode,dir){
   if(!cell(x,y))return;
@@ -1715,7 +1724,7 @@ function runStrip(cv2){
 }
 function settingsRows(){
   const sw=(k,label,on)=>`<button data-k="${k}" aria-pressed="${on}"><span class="switch${on?' is-on':''}"></span>${label}</button>`;
-  const el=UI.h(`<div class="switches">${sw('sound','Sound',!UI.muted)}${sw('msfx','Machine hum',UI.machineSounds)}${sw('plan','Planner counts',plannerOn())}${sw('motion','Less motion',UI.reduced())}</div>`);
+  const el=UI.h(`<div class="switches">${sw('sound','Sound',!UI.muted)}${sw('msfx','Machine hum',UI.machineSounds)}${sw('plan','Machine counts',plannerOn())}${sw('motion','Less motion',UI.reduced())}</div>`);
   const flip=(k,f)=>{const b=el.querySelector(`[data-k=${k}]`);b.onclick=()=>{const on=f();b.querySelector('.switch').classList.toggle('is-on',on);b.setAttribute('aria-pressed',on);UI.sound('tick');};};
   flip('sound',()=>{UI.setMuted(!UI.muted);return !UI.muted;});
   flip('msfx',()=>{UI.setMachineSounds(!UI.machineSounds);return UI.machineSounds;});
@@ -1758,13 +1767,13 @@ function showLevels(w){
   let nodes='';
   LEVELS.slice(W0.from,W0.to).forEach((L,j)=>{const i=W0.from+j;
     const [x,y]=pts[j],ok=unlocked(i),rec=camp[i],st=starsFor(i,rec),item=Object.keys(L.quota)[0],isNext=ok&&!rec;
-    const fill=rec?'#2a2313':ok?'#1b2a38':'#141a20',stroke=rec?A:ok?PAL.info:PAL['line-2'];
+    const fill=rec?'#2a2416':ok?'#1b2a38':'#141a20',stroke=rec?PAL.brass:ok?PAL['text-1']:PAL['line-2'];
     const lx=Math.max(48,Math.min(VW0-48,x));
     const nbs=[pts[j-1],pts[j+1]].filter(Boolean),avgY=nbs.reduce((a,p)=>a+p[1],0)/nbs.length,above=avgY>y+4;
     const ny=above?y-46:y+41,sy=above?y-30:y+57;
     const hex=[0,1,2,3,4,5].map(k=>{const a=Math.PI/6+k*Math.PI/3;return (x+Math.cos(a)*22).toFixed(1)+','+(y+Math.sin(a)*22).toFixed(1);}).join(' ');
     nodes+=`<g class="onode${ok?'':' locked'}${isNext?' next':''}" data-i="${i}" ${ok?`role="button" tabindex="0" aria-label="Outpost ${i+1}, ${L.name}"`:'aria-hidden="true"'}>
-      ${isNext?`<circle class="pulse" cx="${x}" cy="${y}" r="26" fill="none" stroke="${PAL.info}" stroke-width="2"/>`:''}
+      ${isNext?`<circle class="pulse" cx="${x}" cy="${y}" r="26" fill="none" stroke="${PAL.accent}" stroke-width="2"/>`:''}
       <g class="hexg"><circle cx="${x}" cy="${y}" r="26" fill="transparent"/><polygon points="${hex}" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
       ${ok?`<image href="${ICON[item]}" x="${x-12}" y="${y-12}" width="24" height="24"/>`:`<g transform="translate(${x-9} ${y-9}) scale(.75)" stroke="${PAL['text-3']}" fill="none" stroke-width="2.4" stroke-linecap="round">${'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'}</g>`}</g>
       ${ok?`<text x="${lx}" y="${ny}" text-anchor="middle" class="halo onode-name" fill="${PAL['text-1']}">${L.name}</text>
@@ -1778,7 +1787,7 @@ function showLevels(w){
     <div class="omap fade-in"><svg viewBox="0 0 ${VW0} ${VH0}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Outposts">
       <g${land?' transform="translate(600 0) rotate(90)"':''}>${mapTerrain(w)}</g>
       <path d="${routePath(pts)}" fill="none" stroke="${PAL['line-2']}" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round"/>
-      ${local>0||cleared>=W0.from?`<path d="${routePath(pts.slice(0,Math.min(local+1,pts.length)))}" fill="none" stroke="${A}" stroke-width="3.5" stroke-linecap="round"/>`:''}
+      ${local>0||cleared>=W0.from?`<path d="${routePath(pts.slice(0,Math.min(local+1,pts.length)))}" fill="none" stroke="${PAL.brass}" stroke-width="3.5" stroke-linecap="round"/>`:''}
       ${nodes}</svg></div></div>`);
   const tabs=WORLDS.map((x,k)=>{const ok=unlocked(x.from),st=LEVELS.slice(x.from,x.to).reduce((a,_,j)=>a+starsFor(x.from+j),0);
     return {id:String(k),label:ok?`${x.name} <small>${st}/${(x.to-x.from)*3}</small>`:`${G('lock','glyph glyph--sm')}${x.name}`};});
@@ -1788,8 +1797,8 @@ function showLevels(w){
   // first time a new world opens: show what it adds
   if(w>0&&unlocked(W0.from)){const seen=seenWorlds();
     if(!seen.includes(w)){seen.push(w);try{localStorage.setItem('throughput-worlds',JSON.stringify(seen));}catch(e){}
-      setTimeout(()=>UI.modal({title:W0.name,sub:W0.tag,
-        body:`<div class="section-label">Arriving on this world</div><div class="manifest">${W0.tech.map(k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span></div>`).join('')}${W0.newTools.map(t=>`<div><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span></div>`).join('')}</div>
+      setTimeout(()=>UI.modal({title:W0.name,sub:W0.tag,tint:W0.theme,
+        body:`<div class="quote">${G('radio')}<span>${LEVELS[W0.from].brief}</span></div><div class="section-label">Arriving on this world</div><div class="manifest">${W0.tech.map(k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span></div>`).join('')}${W0.newTools.map(t=>`<div><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span></div>`).join('')}</div>
           <div class="fine">${G('move')}<span>Sites are ${W0.w} by ${W0.h} tiles. ${FINE()?'Drag with Select to pan, scroll to zoom.':'Drag to pan, pinch to zoom.'}</span></div>`,
         actions:[{label:'Survey',kind:'primary',icon:'map'}]}),350);}}
   el.querySelector('#lBack').onclick=()=>{UI.sound('tick');showMenu();};
@@ -1802,16 +1811,17 @@ function showBrief(i){
   const L=LEVELS[i],rec=loadCamp()[i],item=Object.keys(L.quota)[0];
   const np=L.newp?(()=>{const n=L.newp,t=n==='filter'?'splitter':n;
     const art=ITEMS[n]?ICON[n]:toolIcon(t),label=n==='filter'?'Splitter filters':ITEMS[n]?ITEMS[n].name:NAME[t];
-    return `<div class="newpiece"><img alt="" src="${art}"><b><small>New on this job</small>${label}</b>${UI.infoBtn(NEW_PIECE[n]||TOOL_INFO[t])}</div>`;})():'';
+    return UI.infoBtn(NEW_PIECE[n]||TOOL_INFO[t],label).replace('class="info-dot"','class="newpiece"').replace('>?</button>',`><img alt="" src="${art}"><b><small>New on this job</small>${label}</b>${G('chev','glyph glyph--sm')}</button>`);})():'';
   const tol=(k,glyph,label,par,fmt)=>{const best=rec&&rec[k]!=null?rec[k]:null,hit=best!=null&&best<=par;
     return `<span class="${hit?'is-hit':''}">${G(hit?'check':'star','glyph')}${label} ${fmt(par)}${best!=null?` <small>best ${fmt(best)}</small>`:''}</span>`;};
   const body=`<div class="quote">${G('radio')}<span>${L.brief}</span></div>${np}
     <div class="slip"><div class="slip__head"><span class="slip__no">No. ${String(i+1).padStart(2,'0')}</span><span>Ship to hub</span></div>
       ${Object.entries(L.quota).map(([k,n])=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b class="slip__qty">${n}</b></div>`).join('')}
-      <div class="slip__tol">${tol('t','clock','Time within',L.par.time,v=>v===L.par.time?v+' s':fmtS(v))}${tol('c','nut','Parts within',L.par.cost,v=>String(v))}</div></div>
+      <div class="slip__tol">${tol('t','clock','Time within',L.par.time,v=>v===L.par.time?v+'s':fmtS(v))}${tol('c','nut','Parts within',L.par.cost,v=>String(v))}</div></div>
     <div class="fine">${G('pick')}<span>Dig the first ore by hand. No clock limit.</span></div>`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
-  const sh=UI.sheet({docked:!!screenEl&&screenEl.classList.contains('screen--map'),title:L.name,sub:UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars stars--sm"'),iconSrc:ICON[item],
+  const dock=!!screenEl&&screenEl.classList.contains('screen--map');if(dock)screenEl.classList.add('has-dock');
+  const sh=UI.sheet({docked:dock,onClose:()=>screenEl&&screenEl.classList.remove('has-dock'),title:L.name,sub:UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars stars--sm"'),iconSrc:ICON[item],
     info:'The clock runs only while playing. Build while paused, then press play.',body,foot});
   foot.onclick=()=>{UI.sound('confirm');sh.close(true);startGame(()=>newLevel(i),true);
     const t=L.newp==='filter'?'splitter':L.newp;if(t&&BUILD.includes(t)&&t!=='miner')setTool(t);};
@@ -1827,14 +1837,14 @@ function levelWin(){
   UI.modal({title:L.name,sub:`Outpost ${i+1}`,stamp:{text:'Online'},
     body:`<div>${UI.stars(runStars,{lg:true,animate:true})}</div>
       <div class="receipt">${line('clock','Time',L.par.time,t,prev&&prev.t!=null&&t<prev.t,v=>v===L.par.time?v+'s':fmtS(v))}${line('nut','Parts used',L.par.cost,c,prev&&prev.c!=null&&c<prev.c,v=>String(v))}</div>`,
-    actions:[{label:'Retry',kind:'secondary',icon:'reset',onClick:()=>showBrief(i)},next?{label:'Next',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
+    actions:[{label:'Run again',kind:'secondary',icon:'reset',onClick:()=>showBrief(i)},next?{label:'Next site',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
 }
 function gameOver(){
   S.over=true;S.strikes=S.maxStrikes;clearRun();updateHud();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   const rec=S.completed>b&&S.completed>0;
   UI.modal({title:'Shift over',sub:S.time>=1?`Third miss at ${fmtT(S.time)}`:'Third order missed',stamp:{text:'Clocked out',tone:'bad'},
     body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'timecard')}<span>Orders shipped${rec?' <span class="badge-best">Record</span>':`<small class="meta">best ${b}</small>`}</span><b>${S.completed}</b></div>
-      <div class="receipt__row">${G('crate')}<span>Items delivered</span><b>${fmtN(S.earned)}</b></div></div>`,
+      <div class="receipt__row">${G('crate')}<span>Items shipped</span><b>${fmtN(S.earned)}</b></div></div>`,
     actions:[{label:'Menu',kind:'secondary',icon:'home',onClick:showMenu},{label:'New shift',kind:'primary',icon:'reset',onClick:()=>startGame(newShift,false)}]});
 }
 function showPauseMenu(){

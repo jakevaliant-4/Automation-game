@@ -11,11 +11,11 @@ const G={
   pick:'<path d="M4.5 9.5C8 5.5 16 5.5 19.5 9.5"/><path d="M12 7v13.5"/>',
   route:'<path d="M4 20c4-1 4-6 8-7s5-4 8-8" stroke-dasharray="2.5 3"/><path d="M18 2.5l3.5 2v4L18 10.5l-3.5-2v-4z" fill="currentColor"/>',
   timecard:'<path d="M6 3h9l3 3v15H6z"/><path d="M9 8h6M9 11.5h6M9 15h3"/><path d="M6 18.5h3" stroke-width="3"/>',
-  manual:'<rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V2.5h6V4"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4"/>',
-  panel:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7v4M15 7v4" stroke-width="3"/><path d="M8 15h8M8 18h5"/>',
+  manual:'<path d="M5 4h11a2 2 0 012 2v14H7a2 2 0 01-2-2z"/><path d="M5 18a2 2 0 012-2h11"/><path d="M9 8h5"/>',
+  panel:'<rect x="4" y="4" width="16" height="16" rx="1.5"/><rect x="7.5" y="8" width="3" height="8" rx=".5" fill-opacity="1"/><rect x="13.5" y="8" width="3" height="8" rx=".5"/>',
   turn:'<path d="M5 12a7 7 0 1 0 2-4.9"/><path d="M4 3.5V8h4.5"/><rect x="9.5" y="9.5" width="5" height="5" rx=".5" fill="currentColor" stroke="none"/>',
   card:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h8M8 10.5h8"/><circle cx="9" cy="15" r="1" fill="currentColor"/><circle cx="12" cy="15" r="1" fill="currentColor"/><circle cx="15" cy="17" r="1" fill="currentColor"/>',
-  slot:'<rect x="5" y="5" width="14" height="14" rx="1" stroke-dasharray="3 2.5"/>',
+  slot:'<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 5v14"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/>',
   info:'<path d="M12 11v6"/><circle cx="12" cy="7" r="1.2" fill="currentColor" stroke="none"/>',
@@ -39,8 +39,8 @@ const G={
   infinity:'<path d="M6.5 8.5C3.8 8.5 2.5 10.3 2.5 12s1.3 3.5 4 3.5c3.5 0 7.5-7 11-7 2.7 0 4 1.8 4 3.5s-1.3 3.5-4 3.5c-3.5 0-7.5-7-11-7z"/>',
   station:'<path d="M3 21V10l5-3v4l5-3v4l5-3v12z"/><path d="M7 21v-4h4v4"/><path d="M18 7V3"/>',
   help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 015 .9c0 1.7-2.5 2.2-2.5 3.8"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>',
-  reset:'<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/>',
-  home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
+  reset:'<path d="M5 20h14"/><path d="M8 20l6-13"/><circle cx="14.5" cy="6" r="2.6"/>',
+  home:'<path d="M3 21V9l9-5 9 5v12"/><path d="M8 21v-7h8v7M8 17.5h8"/>',
   flag:'<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>',
   bolt:'<path d="M13 2L5 13h6l-1 9 8-11h-6z" fill="currentColor" stroke-width="1.2"/>',
   trophy:'<path d="M8 4h8v5a4 4 0 01-8 0z"/><path d="M8 6H4.5a3.5 3.5 0 003.5 4M16 6h3.5a3.5 3.5 0 01-3.5 4M12 13v4M8 21h8M9.5 17h5"/>',
@@ -48,18 +48,18 @@ const G={
   target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   any:'<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/><path d="M8.5 12h7M12 8.5v7"/>',
-  plot:'<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/><path d="M12 9v6M9 12h6"/>',
+  plot:'<path d="M7 21V4"/><path d="M7 4h10l-2.5 3.5L17 11H7"/><path d="M4 21h7"/>',
   warn:'<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/>',
   jam:'<circle cx="12" cy="12" r="8.5"/><path d="M8 8l8 8"/>',
   rock:'<path d="M3.5 18l3-8 5-4 6 3 3 9z"/>',
   tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
-  settings:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7v4M15 7v4" stroke-width="3"/><path d="M8 15h8M8 18h5"/>',
-  crate:'<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/>',
+  settings:'<rect x="4" y="4" width="16" height="16" rx="1.5"/><rect x="7.5" y="8" width="3" height="8" rx=".5" fill-opacity="1"/><rect x="13.5" y="8" width="3" height="8" rx=".5"/>',
+  crate:'<rect x="3.5" y="6" width="17" height="14" rx="1"/><path d="M3.5 10h17M8 6v14M16 6v14"/>',
   nut:'<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="3.2"/>',
   radio:'<rect x="4" y="8" width="16" height="13" rx="1.5"/><path d="M8 8l9-5"/><circle cx="9" cy="14.5" r="2.5"/><path d="M14 12.5h3M14 15h3M14 17.5h3"/>',
   stop:'<rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/>',
 };
-function icon(name,cls){return `<svg class="${cls||'glyph'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${G[name]||''}</svg>`;}
+function icon(name,cls){return `<svg class="${cls||'glyph'}" viewBox="0 0 24 24" fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${(G[name]||'').replace(/fill="currentColor"/g,'fill="currentColor" fill-opacity="1"')}</svg>`;}
 function h(html){const t=document.createElement('template');t.innerHTML=String(html).trim();return t.content.firstElementChild;}
 function put(host,content){host.innerHTML='';if(content==null)return;if(typeof content==='string')host.innerHTML=content;else host.append(content);}
 const raf2=fn=>requestAnimationFrame(()=>requestAnimationFrame(fn));
@@ -137,7 +137,7 @@ function sheet(o){
 // ---- modal ----
 function modal(o){
   const scrim=h('<div class="scrim scrim--modal"></div>');
-  const el=h(`<section class="modal${o.stamp?' modal--stamped':''}" role="dialog" aria-modal="true" aria-label="${esc(o.title||'')}">
+  const el=h(`<section class="modal${o.stamp?' modal--stamped':''}"${o.tint?` style="background:${o.tint.g2};border-top-color:${o.tint.edge}"`:''} role="dialog" aria-modal="true" aria-label="${esc(o.title||'')}">
     ${o.hazard?'<div class="modal__tape"></div>':''}
     <div class="modal__head"><div>${o.title?`<h2 class="modal__title">${o.title}</h2>`:''}${o.sub?`<div class="modal__sub">${o.sub}</div>`:''}</div>${o.stamp?`<span class="stamp${o.stamp.tone?' stamp--'+o.stamp.tone:''}">${o.stamp.text}</span>`:''}</div>
     <div class="modal__body"></div><div class="modal__actions"></div></section>`);
