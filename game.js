@@ -88,7 +88,7 @@ const NEW_PIECE={ // the (i) behind a briefing's "New" card; tools fall back to 
   drone:'<b>Motor + battery + frame</b>. Three belts in.',
   pack2:'<b>Basic Data + circuit</b>. Second-tier research.',
   pack3:'<b>Logic + lens + motor</b>. Top-tier research.',
-  filter:'Tap a splitter, then set an item per side. Others share the <b>Any</b> sides.',
+  filter:'Tap a splitter and set each side: <b>Only</b> some items, <b>All but</b> some, or <b>Off</b>. The rest share the <b>Any</b> sides.',
   titan:'<b>Titanium ore</b> smelts at half speed: one drill per smelter.',
   hull:'<b>2 titanium + frame</b>. 15 a minute.',
   thruster:'<b>Motor + titanium</b>. 15 a minute.',
@@ -392,6 +392,12 @@ function genLevelMap(L,landscape){
 let S, terrainCanvas;
 let tool='belt', gdir=0, recipe='gear', splitTpl=[null,null,null,null], hover=null;
 const SIDE_NAMES=['Right','Down','Left','Up'];
+// splitter side rules: null = Any, 'off' = closed, an item id = only that item, {m:'only'|'not',i:[ids]} = a list
+const R_ANY={m:'any',i:[]},R_OFF={m:'off',i:[]};
+const sideRule=f=>f==null?R_ANY:f==='off'?R_OFF:typeof f==='string'?{m:'only',i:[f]}:f;
+const packSide=(m,i)=>m==='off'?'off':m==='any'||!i.length?null:m==='only'&&i.length===1?i[0]:{m,i:i.slice()};
+const cloneSides=fl=>fl.map(f=>f&&typeof f==='object'?{m:f.m,i:f.i.slice()}:f);
+const validSide=f=>f==null||f==='off'?f||null:typeof f==='string'?(ITEMS[f]?f:null):f&&(f.m==='only'||f.m==='not')&&Array.isArray(f.i)?packSide(f.m,f.i.filter(k=>ITEMS[k])):null;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const DPR=Math.min(2,window.devicePixelRatio||1);
 const isPortrait=()=>window.innerHeight>window.innerWidth*1.1;
@@ -447,7 +453,7 @@ const saveBuildings=()=>S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&
 function loadBuildings(list){
   for(const [type,x,y,dir,extra] of list){const c=cell(x,y);if(!c||c.b||!(type in BCOST)||c.t==='rock'||(type==='miner'&&!ORE[c.t]))continue;
     const b=makeBuilding(type,x,y,dir);if(type==='assembler'&&RECIPES[extra])b.recipe=extra;
-    if(type==='splitter'&&Array.isArray(extra))extra.forEach((f,k)=>{if(ITEMS[f])b.filters[k]=f;});c.b=b;S.bs.push(b);}
+    if(type==='splitter'&&Array.isArray(extra))extra.slice(0,4).forEach((f,k)=>{b.filters[k]=validSide(f);});c.b=b;S.bs.push(b);}
   relink();
 }
 function lhSave(){
@@ -479,7 +485,7 @@ function makeBuilding(type,x,y,dir){
   const b={type,x,y,dir,util:0,born:NOW()};
   if(type==='belt')b.items=[];
   if(type==='splitter'||type==='tunnel'){b.item=null;b.rr=0;}
-  if(type==='splitter')b.filters=Array.isArray(splitTpl)?splitTpl.slice():[null,null,null,null];
+  if(type==='splitter')b.filters=Array.isArray(splitTpl)?cloneSides(splitTpl):[null,null,null,null];
   if(type==='tunnel'){b.role='in';b.partner=null;b.dist=1;}
   if(type==='storage')b.store=[];
   if(type==='lab'){b.packs={};b.timer=0;}
@@ -501,7 +507,7 @@ function canPlace(x,y,type){
 
 // ---------- undo history: one entry per gesture ----------
 let hist=[],curOps=null;
-const snap=b=>b&&b.type!=='hub'?{type:b.type,dir:b.dir,recipe:b.recipe,filters:b.filters&&b.filters.slice()}:null;
+const snap=b=>b&&b.type!=='hub'?{type:b.type,dir:b.dir,recipe:b.recipe,filters:b.filters&&cloneSides(b.filters)}:null;
 function record(x,y){if(!curOps||curOps.some(o=>o.x===x&&o.y===y))return;curOps.push({x,y,before:snap(cell(x,y).b)});}
 function beginOp(){curOps=[];}
 function endOp(){if(curOps&&curOps.length){hist.push(curOps);if(hist.length>60)hist.shift();setTimeout(saveRun,0);}curOps=null;updateUndo();}
@@ -518,9 +524,9 @@ function undo(){
     const c=cell(o.x,o.y),cur=c.b,bf=o.before;if(cur&&cur.type==='hub')continue;
     if(cur&&bf&&cur.type===bf.type){cur.dir=bf.dir;
       if(bf.type==='assembler'&&cur.recipe!==bf.recipe)setRecipeOn(cur,bf.recipe);
-      if(bf.type==='splitter')cur.filters=bf.filters.slice();continue;}
+      if(bf.type==='splitter')cur.filters=cloneSides(bf.filters);continue;}
     if(cur)remove(o.x,o.y);
-    if(bf){const b=makeBuilding(bf.type,o.x,o.y,bf.dir);if(bf.type==='assembler')b.recipe=bf.recipe;if(bf.type==='splitter')b.filters=bf.filters.slice();c.b=b;S.bs.push(b);payC(BCOST[bf.type]);}
+    if(bf){const b=makeBuilding(bf.type,o.x,o.y,bf.dir);if(bf.type==='assembler')b.recipe=bf.recipe;if(bf.type==='splitter')b.filters=cloneSides(bf.filters);c.b=b;S.bs.push(b);payC(BCOST[bf.type]);}
   }
   relink();updateUndo();updateUI();
 }
@@ -563,7 +569,7 @@ function accept(b,t,md){
   if(!b)return false;
   switch(b.type){
     case 'belt': {if(md===(b.dir+2)%4)return false;const l=b.items[b.items.length-1];if(l&&l.p<BGAP-STEP_TOL-1e-9)return false;b.items.push({t,p:l?Math.min(CARRY,Math.max(0,l.p-BGAP)):CARRY,ed:md});return true;}
-    case 'splitter': if(b.item)return false; b.item={t,p:0,ed:md}; return true;
+    case 'splitter': if(b.item||b.filters[(md+2)%4]==='off')return false; b.item={t,p:0,ed:md}; return true;
     case 'tunnel': if(b.role!=='in'||b.item||md===(b.dir+2)%4)return false; b.item={t,p:0,ed:md}; return true;
     case 'smelter': if(md===(b.dir+2)%4||!SMELT[t]||b.inQ.length>=4)return false; if(t==='quartz'&&S.mode==='lh'&&!S.res.has('quartz'))return false; b.inQ.push(t); return true;
     case 'assembler': {if(md===(b.dir+2)%4)return false;const need=RECIPES[b.recipe].in[t];if(!need||(b.inv[t]||0)>=need*2)return false;b.inv[t]=(b.inv[t]||0)+1;return true;}
@@ -578,7 +584,8 @@ function acceptsFrom(nb,md){
   if(!nb)return false;
   switch(nb.type){
     case 'belt':return md!==(nb.dir+2)%4;
-    case 'splitter':case 'hub':case 'depot':return true;
+    case 'splitter':return nb.filters[(md+2)%4]!=='off';
+    case 'hub':case 'depot':return true;
     case 'tunnel':return nb.role==='in'&&md!==(nb.dir+2)%4;
     case 'miner':return false;
   }
@@ -599,9 +606,10 @@ function step(dt){
         break;}
       case 'splitter':
         if(b.item){b.item.p+=bsp*2*dt;if(b.item.p>=1){b.item.p=1;const back=(b.item.ed+2)%4;
-          // sides filtered to this item take it; otherwise it's shared among the unfiltered (Any) sides
-          const fl=b.filters,t=b.item.t,match=fl.some((f,d)=>f===t&&d!==back);
-          for(let k=0;k<4;k++){const d=(b.rr+k)%4;if(d===back||(match?fl[d]!==t:!!fl[d]))continue;if(push(b,t,d)){b.rr=(d+1)%4;b.item=null;break;}}}}
+          // "only" sides listing this item take it; otherwise it's shared among Any sides and "not" sides that don't list it. Off sides never send.
+          const R=b.filters.map(sideRule),t=b.item.t,match=R.some((r,d)=>d!==back&&r.m==='only'&&r.i.includes(t));
+          const ok=r=>match?r.m==='only'&&r.i.includes(t):r.m==='any'||(r.m==='not'&&!r.i.includes(t));
+          for(let k=0;k<4;k++){const d=(b.rr+k)%4;if(d===back||!ok(R[d]))continue;if(push(b,t,d)){b.rr=(d+1)%4;b.item=null;break;}}}}
         break;
       case 'tunnel':
         if(b.item){
@@ -766,11 +774,15 @@ function drawSplitter(c,b){
     let out=!!b.icon,inn=false;
     if(!b.icon&&S){const nb=cell(b.x+DX[d],b.y+DY[d])?.b;out=acceptsFrom(nb,d);inn=!!nb&&!out&&nb.dir===(d+2)%4;}
     c.save();c.translate(cx,cy);c.rotate(d*Math.PI/2);
-    const f=b.filters&&b.filters[d];
-    if(f){const on=out||!!b.icon;c.globalAlpha*=on?1:.45;
-      c.fillStyle=PAL.filter;c.beginPath();c.moveTo(T/2-1,0);c.lineTo(T/2-5,-4.5);c.lineTo(T/2-5,4.5);c.closePath();c.fill();
-      c.fillStyle='#0e1a19';c.beginPath();c.arc(10.5,0,6.4,0,7);c.fill();c.strokeStyle=PAL.filter;c.lineWidth=1.4;c.stroke();
-      c.translate(10.5,0);c.rotate(-d*Math.PI/2);drawItem(c,f,0,0,4.6);c.globalAlpha/=on?1:.45;}
+    const r=sideRule(b.filters&&b.filters[d]);
+    if(r.m==='off'){c.fillStyle='rgba(0,0,0,.5)';c.fillRect(T/2-9,-9,6,18);c.fillStyle=PAL.bad;c.fillRect(T/2-8,-8,4,16);} // a closed gate across the edge
+    else if(r.m!=='any'){const on=out||!!b.icon,col=r.m==='not'?PAL.bad:PAL.filter;c.globalAlpha*=on?1:.45;
+      c.fillStyle=col;c.beginPath();c.moveTo(T/2-1,0);c.lineTo(T/2-5,-4.5);c.lineTo(T/2-5,4.5);c.closePath();c.fill();
+      for(let k=1;k<Math.min(r.i.length,3);k++){c.beginPath();c.arc(10.5-k*4.5,-8.5,1.8,0,7);c.fill();} // one pip per extra item
+      c.fillStyle='#0e1a19';c.beginPath();c.arc(10.5,0,6.4,0,7);c.fill();c.strokeStyle=col;c.lineWidth=1.4;c.stroke();
+      c.translate(10.5,0);c.rotate(-d*Math.PI/2);drawItem(c,r.i[0],0,0,4.6);
+      if(r.m==='not'){c.strokeStyle=col;c.lineWidth=1.6;c.beginPath();c.moveTo(-4.5,4.5);c.lineTo(4.5,-4.5);c.stroke();}
+      c.globalAlpha/=on?1:.45;}
     else if(out){c.strokeStyle=PAL.accent;c.lineWidth=3;c.beginPath();c.moveTo(6,0);c.lineTo(T/2-9,0);c.stroke();
       c.fillStyle=PAL.accent;c.beginPath();c.moveTo(T/2-2,0);c.lineTo(T/2-10,-6);c.lineTo(T/2-10,6);c.closePath();c.fill();}
     else if(inn){c.strokeStyle='rgba(245,184,65,.35)';c.lineWidth=3;c.beginPath();c.moveTo(T/2-3,0);c.lineTo(8,0);c.stroke();}
@@ -1008,7 +1020,7 @@ const TOOL_INFO={
   miner:'Place on ore. Drag from it to aim the <b>arrow</b>.',
   smelter:'Ore in, plate / wire / glass out.',
   assembler:'Makes one <b>recipe</b>. Drag from it to aim the output.',
-  splitter:'Shares items out its other sides. Set a <b>filter</b> per side.',
+  splitter:'Shares items out its other sides. Each side can take <b>Only</b> some items, <b>All but</b> some, or be <b>Off</b>.',
   tunnel:'Two tunnels, same direction, up to <b>4 tiles</b> apart.',
   storage:'Holds <b>60</b> items. Releases when there is room.',
   depot:'Takes deliveries like the hub. Put it <b>next to the ore</b>.',
@@ -1091,7 +1103,7 @@ function selStatus(b){
     case 'lab':{const n=Object.values(b.packs).reduce((a,v)=>a+v,0);return !S.resActive?['warn',`${G('flask')}No research`]:b.timer>0?['good',`${G('flask')}${Math.round(resProgress(S.resActive)*100)}%`]:['warn',`${G('warn')}Needs packs`];}
     case 'belt':return ['',`${b.items.length} item${b.items.length===1?'':'s'}`];
     case 'tunnel':return b.role==='out'?['','Exit']:b.partner?['good',`${G('check')}Linked`]:['bad',`${G('warn')}No exit`];
-    case 'splitter':{const n=b.filters.filter(Boolean).length;return n?['',`${n} filter${n>1?'s':''}`]:['','Even split'];}
+    case 'splitter':{const n=b.filters.filter(Boolean).length;return n?['',`${n} side rule${n>1?'s':''}`]:['','Even split'];}
     case 'depot':return ['',`${G('target')}Delivers`];
   }
   return null;
@@ -1114,8 +1126,11 @@ function detailHTML(b){
   }
 }
 function recipeChip(rec,onClick){const b=UI.h(`<button class="chip">${itemImg(rec)}<span>${ITEMS[rec].name}</span>${G('down','glyph glyph--sm')}</button>`);b.onclick=onClick;return b;}
+// a side rule as a small icon: the first item (struck through for "not"), or a stop for a closed side
+function sideIcon(f,cls){const r=sideRule(f);if(r.m==='any')return '';if(r.m==='off')return `<span class="side-ic side-ic--off ${cls||''}">${G('close','glyph glyph--sm')}</span>`;
+  return `<span class="side-ic${r.m==='not'?' side-ic--not':''} ${cls||''}">${itemImg(r.i[0],cls)}${r.i.length>1?`<small>${r.i.length}</small>`:''}</span>`;}
 function sidesChip(filters,onClick){
-  const set=filters.map((f,d)=>f?itemImg(f,'ic16'):'').filter(Boolean);
+  const set=filters.map(f=>sideIcon(f,'ic16')).filter(Boolean);
   const b=UI.h(`<button class="chip${set.length?' chip--filter':''}">${set.length?set.join(''):`${G('any','glyph glyph--sm')}<span>Even split</span>`}${G('down','glyph glyph--sm')}</button>`);
   b.onclick=onClick;return b;
 }
@@ -1136,7 +1151,7 @@ function anchorCtx(){
 function renderTray(){
   const ctx=$('trayCtx');if(!ctx||!S)return;
   const b=sel&&(sel.type==='hub'||S.bs.includes(sel))?sel:null;if(!b)sel=null;
-  const key=[tool,b?b.x+','+b.y+b.type:'',b?b.recipe||'':recipe,(b?(b.filters||[]):splitTpl).join()].join('|');
+  const key=[tool,b?b.x+','+b.y+b.type:'',b?b.recipe||'':recipe,JSON.stringify(b?(b.filters||[]):splitTpl)].join('|');
   const rot=$('bRot');
   const canRot=b?ROTATABLE.includes(b.type):ROTATABLE.includes(tool);
   rot.disabled=!canRot;rot.style.setProperty('--dir',`${(b?b.dir:gdir)*90}deg`);
@@ -1182,47 +1197,55 @@ function openRecipePicker(b){
         trayKey='';renderTray();refreshAsmSlot();setTimeout(()=>sh.close(),140);}})});
 }
 function openSplitEditor(b){
-  const cur=(b?b.filters:splitTpl).slice();let editing=null,saveDefault=false;
+  const cur=cloneSides(b?b.filters:splitTpl);let editing=null,draft=null,saveDefault=false;
   const body=UI.h(`<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>`);
   const cross=UI.h(`<div class="splitter-ed"></div>`);
-  const pick=UI.h(`<div></div>`);
+  const pick=UI.h(`<div style="display:flex;flex-direction:column;gap:var(--s2)"></div>`);
   const nbArt=d=>{if(!b)return '';const nb=cell(b.x+DX[d],b.y+DY[d])?.b;if(!nb)return '';
     if(!acceptsFrom(nb,d))return '';
     return `<span class="nb"><img alt="" src="${nb.type==='hub'?ICON.robot:toolIcon(nb.type,nb.recipe)}"></span>`;};
   const pos=[{d:3,area:'1 / 2'},{d:2,area:'2 / 1'},{d:0,area:'2 / 3'},{d:1,area:'3 / 2'}];
-  const nbPos={3:'top:-8px;left:50%;transform:translateX(-50%)',1:'bottom:-8px;left:50%;transform:translateX(-50%)',2:'left:-8px;top:50%;transform:translateY(-50%)',0:'right:-8px;top:50%;transform:translateY(-50%)'};
   const isInput=d=>b&&(()=>{const nb=cell(b.x+DX[d],b.y+DY[d])?.b;return nb&&!acceptsFrom(nb,d)&&nb.dir===(d+2)%4;})();
+  const slotLabel=r=>r.m==='any'?'Any':r.m==='off'?'Off':r.m==='not'?'All but':r.i.length>1?`${r.i.length} items`:ITEMS[r.i[0]].name.split(' ')[0];
+  const MODES=[{id:'any',label:'Any'},{id:'only',label:'Only'},{id:'not',label:'All but'},{id:'off',label:'Off'}];
+  const HINT={any:'Shares every item no <b>Only</b> side takes.',only:'Takes the items you tick, ahead of the shared sides.',
+    not:'Shares like <b>Any</b>, except the items you tick.',off:'Closed: nothing goes in or out this side.'};
+  const edit=d=>{editing=editing===d?null:d;draft=editing==null?null:{...sideRule(cur[d]),i:sideRule(cur[d]).i.slice()};};
+  const commit=()=>{cur[editing]=packSide(draft.m,draft.i);drawCross();};
   function drawCross(popD){
     cross.innerHTML='';
     for(const {d,area} of pos){
-      const f=cur[d],inp=isInput(d);
-      const s=UI.h(`<button class="side-slot${f?' is-set':''}${editing===d?' is-editing':''}${inp?' is-input':''}${popD===d?' pop':''}" style="grid-area:${area}" aria-label="${SIDE_NAMES[d]} side">
-        ${f?itemImg(f):G(inp?'chev':'any')}<span>${inp?'Input':f?ITEMS[f].name.split(' ')[0]:'Any'}</span>${nbArt(d)}</button>`);
+      const f=cur[d],r=sideRule(f),inp=isInput(d)&&r.m!=='off';
+      const s=UI.h(`<button class="side-slot${r.m==='only'?' is-set':''}${r.m==='not'?' is-not':''}${r.m==='off'?' is-off':''}${editing===d?' is-editing':''}${inp?' is-input':''}${popD===d?' pop':''}" style="grid-area:${area}" aria-label="${SIDE_NAMES[d]} side">
+        ${inp?G('chev'):sideIcon(f)||G('any')}<span>${inp?'Input':slotLabel(r)}</span>${nbArt(d)}</button>`);
       if(inp)s.querySelector('.glyph').style.transform=`rotate(${[180,270,0,90][d]}deg)`;
       if(inp)s.disabled=true;
-      s.onclick=()=>{if(inp)return;editing=editing===d?null:d;UI.sound('tick');drawCross();drawPick();if(editing!=null)requestAnimationFrame(()=>pick.scrollIntoView({behavior:UI.reduced()?'auto':'smooth',block:'start'}));};
+      s.onclick=()=>{if(inp)return;edit(d);UI.sound('tick');drawCross();drawPick();if(editing!=null)requestAnimationFrame(()=>pick.scrollIntoView({behavior:UI.reduced()?'auto':'smooth',block:'start'}));};
       cross.append(s);
     }
     cross.append(UI.h(`<div class="splitter-core" style="grid-area:2 / 2"><img alt="" src="${toolIcon('splitter')}"></div>`));
   }
   function drawPick(){
     pick.innerHTML='';
-    if(editing==null){pick.append(UI.h(`<p class="lede" style="text-align:center">Tap a side to filter it</p>`));return;}
+    if(editing==null){pick.append(UI.h(`<p class="lede" style="text-align:center">Tap a side to set what leaves it</p>`));return;}
     pick.append(UI.h(`<div class="section-label">${SIDE_NAMES[editing]} side</div>`));
-    pick.append(UI.itemPicker({items:Object.keys(ITEMS),cats:CATS,icon:k=>ICON[k],name:k=>ITEMS[k].name,selected:cur[editing],any:{label:'Any'},
-      onPick:k=>{const d=editing;cur[d]=k;editing=null;drawCross(d);drawPick();requestAnimationFrame(()=>cross.scrollIntoView({behavior:UI.reduced()?'auto':'smooth',block:'start'}));}}));
+    const hint=UI.h(`<p class="lede">${HINT[draft.m]}</p>`),grid=UI.h(`<div></div>`);
+    const drawGrid=()=>{grid.innerHTML='';if(draft.m!=='only'&&draft.m!=='not')return;
+      grid.append(UI.itemPicker({items:Object.keys(ITEMS),cats:CATS,icon:k=>ICON[k],name:k=>ITEMS[k].name,multi:true,selected:draft.i,
+        onPick:k=>{const j=draft.i.indexOf(k);if(j<0)draft.i.push(k);else draft.i.splice(j,1);commit();}}));};
+    pick.append(UI.seg(MODES,draft.m,m=>{draft.m=m;hint.innerHTML=HINT[m];commit();drawGrid();}),hint,grid);drawGrid();
   }
   drawCross();drawPick();
   body.append(cross,pick);
   if(b){const row=UI.h(`<button class="row">${G('tag')}<span class="row__label">Use for new splitters</span><span class="switch"></span></button>`);
     row.onclick=()=>{saveDefault=!saveDefault;row.querySelector('.switch').classList.toggle('is-on',saveDefault);UI.sound('tick');};body.append(row);}
-  const foot=UI.h(`<div style="display:contents"><button class="btn btn--secondary"><span>Clear filters</span></button><button class="btn btn--primary">${G('check')}<span>Lock in</span></button></div>`);
+  const foot=UI.h(`<div style="display:contents"><button class="btn btn--secondary"><span>Reset sides</span></button><button class="btn btn--primary">${G('check')}<span>Lock in</span></button></div>`);
   const [bReset,bDone]=foot.querySelectorAll('button');
-  const sh=UI.sheet({title:'Splitter',sub:b?'Filter each side':'New splitters',iconSrc:toolIcon('splitter'),size:'full',
-    info:'An item leaves by the side set to it. Anything else shares the <b>Any</b> sides. Full machines are skipped.',body,foot});
-  bReset.onclick=()=>{cur.fill(null);editing=null;drawCross();drawPick();UI.sound('tick');};
+  const sh=UI.sheet({title:'Splitter',sub:b?'Set each side':'New splitters',iconSrc:toolIcon('splitter'),size:'full',
+    info:'Items go to an <b>Only</b> side that lists them first. Everything else shares the <b>Any</b> sides and the <b>All but</b> sides that don\'t list it. <b>Off</b> sides are closed. Full machines are skipped.',body,foot});
+  bReset.onclick=()=>{cur.fill(null);editing=null;draft=null;drawCross();drawPick();UI.sound('tick');};
   bDone.onclick=()=>{
-    if(b){beginOp();record(b.x,b.y);b.filters=cur.slice();endOp();if(saveDefault)splitTpl=cur.slice();}else splitTpl=cur.slice();
+    if(b){beginOp();record(b.x,b.y);b.filters=cloneSides(cur);endOp();if(saveDefault)splitTpl=cloneSides(cur);}else splitTpl=cloneSides(cur);
     trayKey='';renderTray();sh.close(true);UI.sound('confirm');};
 }
 
@@ -1905,7 +1928,7 @@ function showHelp(back){
     ${spec('assembler',io([['plate',2]]),io([['gear',1]]),'One recipe each')}
     ${spec('lab',io([['pack1',1]]),io([['pack2',1]]),'Packs into research')}</div>
     <div class="section-label">Moving things</div><div>
-    ${mover('belt','Drag to lay a line. Two items per tile.')}${mover('splitter','Shares items out. Filter each side.')}${mover('tunnel','Runs under rock, up to 4 tiles.')}${mover('storage','Holds 60 items for later.')}</div>
+    ${mover('belt','Drag to lay a line. Two items per tile.')}${mover('splitter','Shares items out. Each side: Any, Only, All but or Off.')}${mover('tunnel','Runs under rock, up to 4 tiles.')}${mover('storage','Holds 60 items for later.')}</div>
     <div class="section-label">Hands</div>
     <dl class="legend">
       <dt>${G('pick')}Hold ore</dt><dd>Dig by hand, one ore per half second</dd>

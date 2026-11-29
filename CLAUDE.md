@@ -29,7 +29,7 @@ anything the player sees, then `design/ANTI-SLOP.md` before any visual change.
 - **palette**: `PAL` reads CSS tokens for the canvas.
 - **item categories + icons**: `CATS`, `drawItem` (canvas item art: shape = category), `ICON` (data URLs), `toolIcon`.
 - **rng / maps**: seeded `rng`, `grow` ore patches, `genShiftMap`, `genLHMap`, `genLevelMap` (also rotates maps for landscape).
-- **state**: `baseState`, `newShift`, `newLongHaul`, `newLevel`, save/load of buildings (`saveBuildings`, `loadBuildings`), `lhSave/lhLoad`, `makeBuilding`, `canPlace`.
+- **state**: `baseState`, `newShift`, `newLongHaul`, `newLevel`, save/load of buildings (`saveBuildings`, `loadBuildings`; splitter side rules are `null` Any, `'off'`, an item id, or `{m:'only'|'not',i:[ids]}`, read through `sideRule`/`validSide`), `lhSave/lhLoad`, `makeBuilding`, `canPlace`.
 - **undo history**: one entry per gesture (`beginOp`/`record`/`endOp`/`undo`), `place`, `remove`, `relink` (tunnel pairing).
 - **simulation**: `accept` (what a building takes from which side), `step(dt)` (belts, splitters, tunnels, labs, storage, drills, smelters, assemblers, shift orders), `deliver`, contracts and orders.
 - **rendering**: terrain cache, building art (`plate`, `drawBelt` with curves, `drawTunnel`, `drawBuilding`), `render()` (hub, buildings, items, plots, dig ring, selection, move ghost, belt path ghost).
