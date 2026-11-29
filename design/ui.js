@@ -263,6 +263,7 @@ function sound(name){
     case 'stamp':if(!machinesOn)return;tone(70,45,.12,'triangle',.035);clang(jit(410,.04),.009,.01);break;
     case 'lab':if(!machinesOn)return;[0,.08].forEach((d,i)=>tone(jit(520+i*170,.1),jit(800+i*200,.1),.05,'sine',.008,d));break;
     case 'dig':noise(.07,'bandpass',jit(650,.2),300,1.4,.03);tone(jit(120,.1),70,.06,'triangle',.025);break;
+    case 'rotate':tone(900,1150,.05,'square',.012);tone(260,null,.04,'triangle',.03,.01);break; // a ratchet click, distinct from a tap so a stray R is noticed
     case 'lift':tone(300,620,.1,'sine',.025);break;
     case 'drop':tone(180,80,.09,'triangle',.05);break;
     case 'path':{const n=Math.min(6,arguments[1]||1);for(let i=0;i<n;i++)tone(jit(1500-i*50,.04),null,.014,'sine',.008,i*.035);tone(200,95,.08,'triangle',.05,n*.035);break;}

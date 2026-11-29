@@ -1115,7 +1115,7 @@ function rotateAction(){
   const b=sel&&S.bs.includes(sel)?sel:null;
   if(b){if(!ROTATABLE.includes(b.type))return;beginOp();record(b.x,b.y);b.dir=(b.dir+1)%4;endOp();relink();b.born=NOW();}
   else gdir=(gdir+1)%4;
-  UI.sound('tick');renderTray();
+  UI.sound('rotate');renderTray();
 }
 
 // ---------- pickers ----------
@@ -1384,7 +1384,7 @@ const AIMABLE=t=>ROTATABLE.includes(t)&&t!=='belt';
 // press on a machine and drag: its output turns toward the drag (one undo step)
 function aimAt(d,e){const p=tileOf(e),dx=p.fx-(d.b.x+.5),dy=p.fy-(d.b.y+.5);if(Math.hypot(dx,dy)<.55)return false;
   const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?0:2):(dy>0?1:3);
-  if(dir!==d.b.dir){if(!d.rec){record(d.b.x,d.b.y);d.rec=true;}d.b.dir=dir;d.b.born=NOW();gdir=dir;UI.sound('tick');UI.haptic(6);relink();trayKey='';renderTray();}
+  if(dir!==d.b.dir){if(!d.rec){record(d.b.x,d.b.y);d.rec=true;}d.b.dir=dir;d.b.born=NOW();gdir=dir;UI.sound('rotate');UI.haptic(6);relink();trayKey='';renderTray();}
   return true;}
 function clampCam(){
   cam.z=Math.max(.45,Math.min(1.6,cam.z));
