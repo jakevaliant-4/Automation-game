@@ -785,5 +785,5 @@ button.newpiece .glyph{color:var(--text-2);margin-left:auto}
 .slip--tally .slip__line i{border-bottom:0}
 .slip--label{clip-path:none;border:3px solid #1e1d17;outline:2px solid #e6e0cd;outline-offset:-7px;animation:none} /* a shipping label */
 .slip--card{clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);animation:none;position:relative} /* a time card with its notched corner */
-.slip--card::after{content:"";position:absolute;left:50%;top:6px;width:44px;height:6px;margin-left:-22px;border-radius:3px;background:rgba(30,29,23,.3)} /* clock-in slot */
 .rows + .rows{border-top:0;margin-top:calc(var(--s4) * -1 + 1px)}
+.modal .slip--label{border-width:0;outline:0;border-top:4px solid #1e1d17} /* paper straight on the plate, no frame inside a frame */

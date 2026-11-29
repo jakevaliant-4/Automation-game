@@ -1694,8 +1694,8 @@ function showMenu(){
     <div class="screen__body">
       <div class="hero"><div class="logo">Throughput</div><canvas class="line-strip" width="800" height="160" aria-hidden="true"></canvas></div>
       <div class="menu-modes"><button class="mode" id="mCamp"><span class="mode__art mode__art--no">No. ${String(nextJob?LEVELS.indexOf(nextJob)+1:LEVELS.length).padStart(2,'0')}</span><span class="mode__txt"><b>Outposts</b><span>${done?`${G('star')}${totalStars()}/${LEVELS.length*3}<span class="meta">${nextJob?`Next: ${nextJob.name}, outpost ${LEVELS.indexOf(nextJob)+1}`:`All ${LEVELS.length} online`}</span>`:`${nextJob.name}, outpost 1 of ${LEVELS.length}`}</span></span></button>
-      <button class="mode" id="mShift"><span class="mode__art mode__art--no">${best?`Best ${best}`:'New'}</span><span class="mode__txt"><b>Quick Shift</b><span>${best?`${G('trophy')}Best shift: ${best} orders`:'Orders until you miss three'}</span></span></button>
-      <button class="mode" id="mLong"><span class="mode__art mode__art--no">${lh?`Plots ${lh.owned.length}`:'New'}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button></div>
+      <button class="mode" id="mShift"><span class="mode__art mode__art--no">${best?`Best ${best}`:'Shift 1'}</span><span class="mode__txt"><b>Quick Shift</b><span>${best?`${G('trophy')}Best shift: ${best} orders`:'Orders until you miss three'}</span></span></button>
+      <button class="mode" id="mLong"><span class="mode__art mode__art--no">${lh?`Plots ${lh.owned.length}`:'Day 1'}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button></div>
       <div class="menu-foot">
         ${S&&S.started?`<button class="btn btn--secondary" id="mBack">${G('play')}<span>Resume</span></button>`:''}
         <button class="key" id="mHelp">${G('manual')}<span>Manual</span></button>
@@ -1772,13 +1772,10 @@ function mapTerrain(w,land){
     for(const [x0,y0,x1,y1] of [[-10,120,370,220],[-10,430,370,360]]){const d=flow(x0,y0,x1,y1,28);h+=`<path d="${d}" fill="none" stroke="#2c4a5f" stroke-width="14" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#5d86a3" stroke-width="1.5" stroke-dasharray="6 10"/>`;}
     for(let i=0;i<9;i++){const x=g()*360,y=g()*600;h+=`<path d="${blob(x,y,10+g()*14,6)}" fill="#8aa3b6" opacity=".16" stroke="#8aa3b6" stroke-width="1"/>`;}
   }else{ // Cinder: lava flows the route bends around, ash on the ground
-    for(const [x0,y0,x1,y1] of [[-10,250,370,320],[60,-10,140,610]]){const d=flow(x0,y0,x1,y1,70);h+=`<path d="${d}" fill="none" stroke="#5a2412" stroke-width="12" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#e0703a" stroke-width="2" opacity=".8"/>`;}
+    for(const [x0,y0,x1,y1] of [[-10,230,370,290],[-10,470,370,430]]){const d=flow(x0,y0,x1,y1,30);h+=`<path d="${d}" fill="none" stroke="#5a2412" stroke-width="12" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#e0703a" stroke-width="2" opacity=".8"/>`;}
     for(let i=0;i<60;i++)h+=`<circle cx="${(g()*360)|0}" cy="${(g()*600)|0}" r="${(1+g()*1.6).toFixed(1)}" fill="#6b5a52" opacity=".5"/>`;
   }
   h+='</g>';
-  // survey grid references along the margins (portrait sheet only; sideways they would read rotated)
-  if(!land)for(let k=0;k<6;k++)h+=`<text x="${30+k*60}" y="12" text-anchor="middle" font-size="9" font-weight="700" fill="${edge}" opacity=".8">${'ABCDEF'[k]}</text>`;
-  if(!land)for(let k=0;k<10;k++)h+=`<text x="6" y="${34+k*60}" font-size="9" font-weight="700" fill="${edge}" opacity=".8">${k+1}</text>`;
   return h;
 }
 let mapWorld=null;
@@ -1846,7 +1843,7 @@ function showBrief(i){
     <div class="slip"><div class="slip__head"><span class="slip__no">No. ${String(i+1).padStart(2,'0')}</span><span>Ship to hub</span></div>
       ${Object.entries(L.quota).map(([k,n])=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b class="slip__qty">${n}</b></div>`).join('')}
       <div class="slip__tol">${tol('t','clock','Time within',L.par.time,fmtPar)}${tol('c','nut','Parts within',L.par.cost,v=>String(v))}</div></div>
-    <div class="fine">${G('pick')}<span>Dig the first ore by hand. No clock limit.</span></div>`;
+    ${i===0||WORLDS.some(w=>w.from===i)?`<div class="fine">${G('pick')}<span>Dig the first ore by hand. There is no time limit; the par only decides stars.</span></div>`:''}`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
   const dock=!!screenEl&&screenEl.classList.contains('screen--map');if(dock)screenEl.classList.add('has-dock');
   const sh=UI.sheet({docked:dock,onClose:()=>screenEl&&screenEl.classList.remove('has-dock'),title:L.name,sub:UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars stars--sm"'),iconSrc:ICON[item],
