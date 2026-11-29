@@ -1015,6 +1015,7 @@ let sel=null;
 const f1=x=>Number(x.toFixed(1));
 function fmtT(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 function fmtS(s){return s<60?s.toFixed(1)+'s':fmtT(s);}
+const fmtPar=s=>s<600?Math.round(s)+'s':fmtT(s); // pars and bests on slips
 const G=(n,c)=>UI.icon(n,c);
 function itemImg(t,cls){return `<img alt="${ITEMS[t].name}" src="${ICON[t]}"${cls?` class="${cls}"`:''}>`;}
 
@@ -1234,7 +1235,7 @@ function ratesHTML(){
 function costChips(c,got){return `<span class="kv">${Object.entries(c).map(([k,n])=>`<span class="bundle">${itemImg(k)}${got?(got[k]||0)+'/':''}${n}</span>`).join('')}</span>`;}
 function upgradesHTML(){
   const a=S.resActive,lab=S.bs.some(b=>b.type==='lab');
-  return (S.bs.some(b=>b.type==='lab')?'':`<div class="blocked">${G('flask')}<span>No lab on site. Build one and feed it data packs.</span></div>`)+'<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
+  return (S.bs.some(b=>b.type==='lab')?'':`<div class="oos"><span class="stamp stamp--warn">Out of order</span><span>No lab on site. Build one and feed it data packs.</span></div>`)+'<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
     return `<div class="row${lab?'':' is-idle'}"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<span class="lamps" aria-label="Level ${lv}">${[0,1,2,3,4].map(k=>`<i class="${k<lv?'on':''}"></i>`).join('')}</span><small>${u.desc} a level</small><small>${costChips(c,act?a.got:null)}</small></span>
       ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:(lab?`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Start</button>`:'')}</div>`;}).join('')+'</div>'
 ;
@@ -1317,9 +1318,9 @@ function plannerPanel(){
   draw();return el;
 }
 function stockHTML(){
-  const cell=k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span><b>${fmtN(S.stock[k]||0)}</b></div>`;
+  const cell=k=>`<div class="bin"><span class="bin__tag">${ITEMS[k].name}</span>${itemImg(k)}<b>${fmtN(S.stock[k]||0)}</b></div>`;
   return CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
-    return `<div class="picker__group"><div class="picker__head"><span>${c.name}</span></div><div class="ledger">${ids.map(cell).join('')}</div></div>`;}).join('')
+    return `<div class="picker__group"><div class="picker__head"><span>${c.name}</span></div><div class="bins">${ids.map(cell).join('')}</div></div>`;}).join('')
     +`<div class="section-label">Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
 }
 function openBook(){
@@ -1354,7 +1355,7 @@ function openGoals(){
   let title='Goals',sub='';const bar=(p,c)=>`<div class="bar ${c||''}" style="margin-top:6px"><i style="width:${Math.min(1,p)*100}%"></i></div>`;
   let rows=[];
   if(S.mode==='camp'){const L=LEVELS[S.level];title=L.name;sub=`Outpost ${S.level+1}`;
-    body.append(UI.h(`<div class="quote">${G('radio')}<span>${L.brief}</span></div>`));
+    body.append(UI.h(`<div class="fine">${G('radio')}<span>${L.brief}</span></div>`));
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}`,`<b>${o.got}<small>/${o.qty}</small></b>`,o.qty/(L.par.time/60),`3-star pace, ${L.par.time}s`));
   }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()}<span class="meta">${G('clock','glyph glyph--sm glyph--inline')} ${fmtT(S.nextOrder)}</span>`;
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
@@ -1390,7 +1391,7 @@ function fitGoals(g){
   g.classList.add('is-compact');if(g.scrollWidth<=g.clientWidth+1)return;
   const kids=[...g.children].filter(k=>!k.classList.contains('goal--stack')),room=g.clientWidth-44;let used=0,hid=0;
   for(const k of kids){used+=k.offsetWidth+4;if(used>room){k.hidden=true;hid++;}}
-  if(hid){const m=UI.h(`<button class="goal goal--ghost goal--more" aria-label="${hid} more goals">+${hid} more</button>`);m.onclick=openGoals;g.append(m);}
+  if(hid){const icons=kids.filter(k=>k.hidden).slice(0,3).map(k=>k.querySelector('img')?.outerHTML||'').join('');const m=UI.h(`<button class="goal goal--more" aria-label="${hid} more goals"><span class="spike">${icons}</span></button>`);m.onclick=openGoals;g.append(m);}
 }
 function updateHud(){
   // stockpile pill: shows what the active tool costs (have / need), else the basics
@@ -1813,7 +1814,7 @@ function showLevels(w){
   if(w>0&&unlocked(W0.from)){const seen=seenWorlds();
     if(!seen.includes(w)){seen.push(w);try{localStorage.setItem('throughput-worlds',JSON.stringify(seen));}catch(e){}
       setTimeout(()=>UI.modal({title:W0.name,sub:W0.tag,tint:W0.theme,
-        body:`<div class="quote">${G('radio')}<span>${LEVELS[W0.from].brief}</span></div><div class="section-label">Arriving on this world</div><div class="manifest">${W0.tech.map(k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span></div>`).join('')}${W0.newTools.map(t=>`<div><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span></div>`).join('')}</div>
+        body:`<div class="quote">${G('radio')}<span>${LEVELS[W0.from].brief}</span></div><div class="slip"><div class="slip__head"><span class="slip__no">Manifest</span><span>Arriving on ${W0.name}</span></div>${W0.tech.map(k=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span></div>`).join('')}${W0.newTools.map(t=>`<div class="slip__line"><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span></div>`).join('')}</div>
           <div class="fine">${G('move')}<span>Sites are ${W0.w} by ${W0.h} tiles. ${FINE()?'Drag with Select to pan, scroll to zoom.':'Drag to pan, pinch to zoom.'}</span></div>`,
         actions:[{label:'Survey',kind:'primary',icon:'map'}]}),350);}}
   el.querySelector('#lBack').onclick=()=>{UI.sound('tick');showMenu();};
@@ -1832,7 +1833,7 @@ function showBrief(i){
   const body=`<div class="quote">${G('radio')}<span>${L.brief}</span></div>${np}
     <div class="slip"><div class="slip__head"><span class="slip__no">No. ${String(i+1).padStart(2,'0')}</span><span>Ship to hub</span></div>
       ${Object.entries(L.quota).map(([k,n])=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b class="slip__qty">${n}</b></div>`).join('')}
-      <div class="slip__tol">${tol('t','clock','Time within',L.par.time,v=>v===L.par.time?v+'s':fmtS(v))}${tol('c','nut','Parts within',L.par.cost,v=>String(v))}</div></div>
+      <div class="slip__tol">${tol('t','clock','Time within',L.par.time,fmtPar)}${tol('c','nut','Parts within',L.par.cost,v=>String(v))}</div></div>
     <div class="fine">${G('pick')}<span>Dig the first ore by hand. No clock limit.</span></div>`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
   const dock=!!screenEl&&screenEl.classList.contains('screen--map');if(dock)screenEl.classList.add('has-dock');
@@ -1847,27 +1848,30 @@ function levelWin(){
   const rec={v:REC_V,t:prev&&prev.t!=null?Math.min(prev.t,t):t,c:prev&&prev.c!=null?Math.min(prev.c,c):c};camp[i]=rec;saveCamp(camp);
   const runStars=starsFor(i,{t,c}),next=i+1<LEVELS.length;
   UI.sound('win');
-  const line=(glyph,label,par,now,best,fmt)=>{const hit=now<=par;
-    return `<div class="receipt__row${hit?' is-hit':''}">${G(hit?'check':glyph)}<span>${label}<small class="meta">par ${fmt(par)}</small></span>${best?'<span class="badge-best">Record</span>':''}<b>${fmt(now)}</b></div>`;};
-  UI.modal({title:L.name,sub:`Outpost ${i+1}`,stamp:{text:'Online'},
-    body:`<div>${UI.stars(runStars,{lg:true,animate:true})}</div>
-      <div class="receipt">${line('clock','Time',L.par.time,t,prev&&prev.t!=null&&t<prev.t,v=>v===L.par.time?v+'s':fmtS(v))}${line('nut','Parts used',L.par.cost,c,prev&&prev.c!=null&&c<prev.c,v=>String(v))}</div>`,
+  const tolLine=(label,par,now,best,fmt)=>{const hit=now<=par;
+    return `<span class="${hit?'is-hit':''}">${G(hit?'check':'star','glyph')}${label} ${fmt(now)} <small>of ${fmt(par)}</small>${best?' <span class="badge-best">Record</span>':''}</span>`;};
+  UI.modal({title:L.name,sub:'Inspected and signed off',stamp:{text:'Online'},
+    body:`<div class="slip slip--done"><div class="slip__head"><span class="slip__no">No. ${String(i+1).padStart(2,'0')}</span>${UI.stars(runStars,{animate:true})}</div>
+      ${Object.entries(L.quota).map(([k,n])=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b class="slip__qty">${n}</b>${G('check','glyph slip__tick')}</div>`).join('')}
+      <div class="slip__tol">${tolLine('Time',L.par.time,t,prev&&prev.t!=null&&t<prev.t,fmtPar)}${tolLine('Parts',L.par.cost,c,prev&&prev.c!=null&&c<prev.c,v=>String(v))}</div></div>`,
     actions:[{label:'Run again',kind:'secondary',onClick:()=>showBrief(i)},next?{label:'Next site',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
 }
 function gameOver(){
   S.over=true;S.strikes=S.maxStrikes;clearRun();updateHud();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   const rec=S.completed>b&&S.completed>0;
   UI.modal({title:'Shift over',sub:S.time>=1?`Third miss at ${fmtT(S.time)}`:'Third order missed',stamp:{text:'Clocked out',tone:'bad'},
-    body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'timecard')}<span>Orders shipped${rec?' <span class="badge-best">Record</span>':`<small class="meta">best ${b}</small>`}</span><b>${S.completed}</b></div>
-      <div class="receipt__row">${G('crate')}<span>Items shipped</span><b>${fmtN(S.earned)}</b></div></div>`,
+    body:`<div class="slip"><div class="slip__head"><span class="slip__no">Time card</span><span>On shift ${fmtT(S.time)}</span></div>
+      <div class="slip__line"><span>Orders shipped</span><i></i><b class="slip__qty">${S.completed}</b></div>
+      <div class="slip__line"><span>Items shipped</span><i></i><b class="slip__qty">${fmtN(S.earned)}</b></div>
+      <div class="slip__tol"><span>${rec?'<span class="badge-best">Record</span> best shift so far':`Best shift: ${b} orders`}</span></div></div>`,
     actions:[{label:'Menu',kind:'secondary',onClick:showMenu},{label:'New shift',kind:'primary',icon:'timecard',onClick:()=>startGame(newShift,false)}]});
 }
 function showPauseMenu(){
   const was=S.paused;S.paused=true;updateUI();
-  const key=(a,g,label)=>`<button class="key" data-a="${a}">${G(g)}<span>${label}</span></button>`;
+  const key=(a,g,label)=>`<button class="row" data-a="${a}">${G(g)}<span class="row__label">${label}</span>${G('chev','glyph glyph--sm')}</button>`;
   const body=UI.h(`<div style="display:flex;flex-direction:column;gap:var(--s4)">
     <button class="btn btn--primary btn--block" data-a="resume">${G('play')}<span>Run the line</span></button>
-    <div class="keys" style="grid-template-columns:repeat(3,1fr)">${key('book','ledger','Logbook')}${key('help','manual','Manual')}${key('menu','home','Menu')}</div>
+    <div class="rows">${key('book','ledger','Logbook')}${key('help','manual','Operator manual')}${key('menu','home','Main menu')}</div>
     <div class="pause-foot"><button class="btn btn--ghost" data-a="restart">${G('rewind')}<span>${S.mode==='lh'?'Start the station over':S.mode==='camp'?'Restart this outpost':'Restart the shift'}</span></button></div></div>`);
   body.append(settingsRows());
   const sh=UI.sheet({title:'Line stopped',body,onClose:()=>{S.paused=was;updateUI();}});
@@ -1888,7 +1892,7 @@ function showHelp(back){
   const spec=(t,ins,out,note)=>`<div class="spec"><span class="spec__io">${ins}</span>${G('chev','glyph glyph--sm')}<img alt="" src="${toolIcon(t)}">${G('chev','glyph glyph--sm')}<span class="spec__io">${out}</span><span class="spec__name">${NAME[t]}<small>${note}</small></span></div>`;
   const body=`<div class="section-label">Machines</div><div>
     ${spec('miner',G('pick','glyph glyph--sm'),io([['ironOre',1]]),'On ore, 30/min')}
-    ${spec('smelter',io([['ironOre',1]]),io([['plate',1]]),'Plate, wire 60/min, glass 30')}
+    ${spec('smelter',io([['ironOre',1]]),io([['plate',1],['wire',1],['glass',1]]),'Plate, wire 60/min, glass 30')}
     ${spec('assembler',io([['plate',2]]),io([['gear',1]]),'One recipe each')}
     ${spec('lab',io([['pack1',1]]),G('flask','glyph glyph--sm'),'Packs into research')}</div>
     <div class="section-label">Moving things</div><div>
