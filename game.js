@@ -83,6 +83,11 @@ const UPG=[
 function upgCostAt(lv){const c={pack1:8*(lv+1)};if(lv>=2)c.pack2=4*(lv-1);if(lv>=4)c.pack3=3*(lv-3);return c;}
 const NEW_PIECE={ // shown behind (i) in briefings
   move:'Hold a building, then drag to <b>move</b> it.',
+  lens:'<b>2 glass + wire</b>. Glass smelts at half speed.',
+  motor:'<b>Gear + circuit</b>. The first machine part.',
+  optic:'<b>Lens + circuit</b>.',
+  battery:'<b>Wire + glass</b>.',
+  robot:'<b>Motor + optic + frame</b>. Feed three sides.',
   big:'Bigger maps: <b>drag</b> with Select to pan, <b>pinch</b> to zoom.',
   stock:'Every building costs items. Every delivery <b>refills</b> the stockpile.',
   pack1:'<b>Plate + wire</b> in an assembler. Feeds labs.',
@@ -140,116 +145,69 @@ const fmtMoney=v=>v>=10000?(v/1000).toFixed(v>=100000?0:1)+'k':String(Math.floor
 
 // ---------- campaign ----------
 // Maps are written in portrait coordinates (11 wide, 16 tall) and turned sideways on landscape screens.
-const LEVELS=[
-  {name:'First Light',w:11,h:16,hub:[4,7],
-   brief:'One iron seam. Drill, smelter, belt to the hub.',
-   patches:[['iron',2,2,5],['iron',8,13,4],['copper',9,3,3]],rocks:7,ridges:[],
-   quota:{plate:20},stock:{},tools:['belt','miner','smelter'],recipes:[],par:{time:28,cost:22},limit:300,newp:'miner'},
-  {name:'Copper Run',w:11,h:16,hub:[4,7],
-   brief:'Plate and wire. Two ores, two lines.',
-   patches:[['iron',2,3,5],['copper',8,3,5],['copper',2,13,4],['iron',8,13,4]],rocks:9,ridges:[],
-   quota:{plate:25,wire:25},stock:{},tools:['belt','miner','smelter'],recipes:[],par:{time:36,cost:45},limit:300},
-  {name:'Gear Works',w:11,h:16,hub:[4,7],
-   brief:'Gears eat two plates each. Feed them well.',
-   patches:[['iron',1,2,6],['iron',9,13,5],['copper',9,2,4],['quartz',1,14,3]],rocks:9,ridges:[],
-   quota:{frame:8},stock:{},tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear','frame'],par:{time:40,cost:48},limit:360,newp:'assembler'},
-  {name:'Under the Ridge',w:11,h:16,hub:[4,7],
-   brief:'Ridges split the map. Tunnel under them.',
-   patches:[['iron',2,1,5],['copper',8,1,5],['copper',2,14,4],['iron',8,14,4],['iron',1,6,3],['copper',9,9,3]],rocks:3,ridges:[[0,4,10,4],[0,12,10,12]],
-   quota:{circuit:12,gear:8},stock:{},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit'],par:{time:38,cost:70},limit:360,newp:'tunnel'},
-  {name:'Glassworks',w:11,h:16,hub:[4,7],
-   brief:'Lenses need glass. Quartz smelts slowly.',
-   patches:[['quartz',2,13,5],['copper',9,13,4],['iron',1,2,5],['quartz',9,2,4]],rocks:10,ridges:[],
-   quota:{lens:10,battery:6},stock:{},tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens','battery'],par:{time:36,cost:68},limit:360},
-  {name:'Sorting Line',w:11,h:16,hub:[4,11],
-   brief:'One narrow pass. Mix, then sort with filters.',
-   patches:[['iron',2,1,6],['copper',8,1,6]],rocks:0,ridges:[[0,3,4,3],[6,3,10,3],[0,4,4,4],[6,4,10,4],[0,5,4,5],[6,5,10,5],[0,6,4,6],[6,6,10,6],[0,7,4,7],[6,7,10,7]],
-   quota:{motor:8,circuit:6},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','frame'],par:{time:53,cost:145},limit:420,newp:'filter'},
-  {name:'Clear Sight',w:11,h:16,hub:[4,7],
-   brief:'Motors and optics share circuits. Plan one line.',
-   patches:[['iron',1,2,6],['copper',9,2,5],['quartz',1,13,5],['copper',9,13,5],['iron',5,15,3]],rocks:10,ridges:[],
-   quota:{optic:6,motor:6},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.filter(r=>r!=='robot'),par:{time:78,cost:260},limit:480},
-  {name:'Kessa Prime',w:11,h:16,hub:[4,7],
-   brief:'Robots. Find the slowest line and fix it.',
-   patches:[['iron',1,1,6],['iron',9,14,5],['copper',9,1,6],['copper',1,14,5],['quartz',1,7,4],['quartz',9,8,4]],rocks:8,ridges:[],
-   quota:{robot:5,battery:6},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:88,cost:375},limit:600},
-  // ---- Vara: picks up where Kessa Prime left off; every outpost needs advanced parts plus a twist ----
-  {world:1,name:'Far Field',w:11,h:16,hub:[4,7],
-   brief:'Ore at the edges. Depots save belts.',
-   patches:[['iron',1,0,6],['copper',9,0,5],['iron',9,15,6],['copper',1,15,4]],rocks:16,ridges:[],
-   quota:{motor:12,frame:6,gear:6},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','motor','frame'],par:{time:85,cost:210},limit:540,newp:'depot'},
-  {world:1,name:'Logic Grid',w:11,h:16,hub:[4,7],
-   brief:'Packs and motors want the same circuits.',
-   patches:[['iron',1,2,6],['copper',9,2,5],['iron',9,13,5],['copper',1,13,5]],rocks:10,ridges:[],
-   quota:{pack2:10,motor:6,frame:4},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','frame','pack1','pack2'],par:{time:95,cost:250},limit:600,newp:'pack2'},
-  {world:1,name:'Cold Glass',w:11,h:16,hub:[4,7],
-   brief:'Two tiny quartz seams, far apart.',
-   patches:[['quartz',0,0,3],['quartz',10,15,3],['copper',9,1,5],['iron',1,14,5],['copper',1,8,3]],rocks:12,ridges:[],
-   quota:{optic:10,battery:6,frame:4},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','lens','optic','battery','frame'],par:{time:95,cost:270},limit:600},
-  {world:1,name:'The Canyon',w:11,h:16,hub:[4,7],
-   brief:'Batteries need all three. Tunnel out for them.',
-   patches:[['quartz',1,1,5],['copper',9,1,5],['iron',5,1,3],['iron',1,14,5],['copper',9,14,4],['quartz',5,14,3],['iron',1,7,3],['copper',9,8,3]],rocks:4,ridges:[[0,3,10,4],[0,11,10,12]],
-   quota:{battery:16,motor:8,lens:6,frame:4},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','lens','battery','frame'],par:{time:105,cost:400},limit:660},
-  {world:1,name:'Thin Seams',w:11,h:16,hub:[4,7],
-   brief:'Drones, from small patches. Spread out.',
-   patches:[['iron',1,1,3],['iron',9,14,3],['iron',1,12,3],['copper',9,1,3],['copper',5,15,3],['copper',8,4,3],['quartz',1,5,3],['quartz',9,10,3]],rocks:14,ridges:[],
-   quota:{drone:6,optic:4},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:ALL_RECIPES.filter(k=>k!=='robot'),par:{time:115,cost:430},limit:720,newp:'drone'},
-  {world:1,name:'Three Tiers',w:11,h:16,hub:[4,7],
-   brief:'Each pack eats the one before it.',
-   patches:[['iron',1,1,6],['copper',9,1,6],['quartz',1,14,5],['iron',9,14,5],['copper',5,15,3]],rocks:8,ridges:[],
-   quota:{pack3:6,battery:8,frame:6},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:120,cost:470},limit:720,newp:'pack3'},
-  {world:1,name:'Split World',w:11,h:16,hub:[4,7],
-   brief:'Copper east, quartz west. Cross the wall.',
-   patches:[['iron',1,1,5],['quartz',1,14,5],['quartz',2,5,3],['copper',9,1,6],['copper',9,14,5],['iron',9,11,3]],rocks:6,ridges:[[5,0,5,5],[5,11,5,15]],
-   quota:{robot:8,drone:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:120,cost:500},limit:780},
-  {world:1,name:'Vara Core',w:11,h:16,hub:[4,7],
-   brief:'Robots, drones, top packs. Narrow gates.',
-   patches:[['iron',1,1,5],['copper',9,1,5],['quartz',5,1,3],['iron',9,14,5],['copper',1,14,5],['quartz',5,14,3]],rocks:8,ridges:[[0,4,3,4],[7,4,10,4],[0,11,3,11],[7,11,10,11]],
-   quota:{robot:6,drone:6,pack3:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:140,cost:600},limit:900},
-];
-// ---- Halcyon: bigger themed maps (pan + zoom); each outpost a little larger than the last ----
-{
-  const TH={
-    frost:{g1:'#18222c',g2:'#1b2631',grid:'#223140',rock:'#5d7385',edge:'#8aa3b6'},
-    crater:{g1:'#1d1a26',g2:'#211d2b',grid:'#2a2536',rock:'#4b4058',edge:'#6c5c80'},
-    river:{g1:'#241a18',g2:'#281d1a',grid:'#33241f',rock:'#5a3b32',edge:'#80564a'},
-    isles:{g1:'#15211f',g2:'#182523',grid:'#1f302d',rock:'#3f5953',edge:'#5f8178'},
-    fault:{g1:'#221e17',g2:'#26211a',grid:'#302a20',rock:'#544838',edge:'#786850'},
-    maze:{g1:'#1a1f1a',g2:'#1d231d',grid:'#262e26',rock:'#465246',edge:'#66766a'},
-    twin:{g1:'#1c1c22',g2:'#1f1f26',grid:'#292932',rock:'#4a4a58',edge:'#6a6a82'},
-    heart:{g1:'#231a1d',g2:'#271d20',grid:'#32252a',rock:'#5a3a44',edge:'#82566a'},
-  };
-  const hubOf=(w,h)=>[Math.floor(w/2)-1,Math.floor(h/2)-1];
-  // a small iron + copper seam beside every hub: you can always start from nothing
-  const starter=(w,h)=>{const [hx,hy]=hubOf(w,h);return [['iron',hx-3,hy+1,3],['copper',hx+5,hy+1,3]];};
-  const ring=(cx,cy,rad,gaps)=>{const out=[];for(let y=Math.floor(cy-rad-1);y<=cy+rad+1;y++)for(let x=Math.floor(cx-rad-1);x<=cx+rad+1;x++){
-    if(Math.abs(Math.hypot(x+.5-cx,y+.5-cy)-rad)>.6)continue;const a=Math.atan2(y+.5-cy,x+.5-cx);
-    if(gaps.some(g=>Math.abs(Math.atan2(Math.sin(a-g),Math.cos(a-g)))<.3))continue;out.push([x,y,x,y]);}return out;};
-  const mk=(name,theme,w,h,brief,o,quota,newp)=>{const [hx,hy]=hubOf(w,h);
-    return Object.assign({world:2,big:true,name,theme:TH[theme],w,h,hub:[hx,hy],brief,rocks:o.rocks||0,ridges:o.ridges||[],stock:{},
-      tools:ALL_TOOLS.concat(['depot']),recipes:ALL_RECIPES.concat(PACKS),quota,patches:starter(w,h).concat(o.patches||[])},newp?{newp}:{});};
-  LEVELS.push(
-    mk('Frost Shelf','frost',13,19,'Ice floes everywhere. Room to grow.',
-      {rocks:26,patches:[['iron',1,1,7],['copper',11,1,6],['iron',11,17,7],['copper',1,17,6],['quartz',6,0,4]]},{motor:90,frame:60,battery:45},'big'),
-    mk('Glass Crater','crater',13,20,'A crater wall. Quartz waits outside.',
-      {rocks:6,ridges:ring(6.5,10.5,5.3,[0,Math.PI]),patches:[['quartz',0,0,7],['quartz',12,19,7],['copper',12,0,5],['iron',0,19,6],['iron',6,1,4]]},{optic:70,battery:70,lens:50}),
-    mk('Redwater','river',14,21,'A rock river. Tunnel to the far bank.',
-      {rocks:8,ridges:[[0,14,4,15],[5,15,9,16],[10,14,13,15]],patches:[['iron',1,1,6],['copper',12,1,6],['quartz',1,19,6],['iron',12,19,6],['copper',6,19,4]]},{pack2:100,lens:70,motor:40}),
-    mk('Archipelago','isles',14,22,'Islands of rock. Weave between them.',
-      {rocks:34,ridges:[[2,5,3,6],[9,4,10,5],[1,14,2,15],[11,15,12,16],[5,17,6,18],[7,2,8,3]],patches:[['iron',0,0,6],['copper',13,0,6],['quartz',0,21,6],['iron',13,21,6],['copper',6,21,4]]},{drone:35,motor:50,frame:30}),
-    mk('Fault Lines','fault',15,23,'Four faults, one gap each.',
-      {rocks:8,ridges:[[0,4,11,4],[13,4,14,4],[0,7,1,7],[3,7,14,7],[0,15,11,15],[13,15,14,15],[0,18,1,18],[3,18,14,18]],
-       patches:[['iron',1,1,6],['copper',13,1,6],['quartz',7,5,3],['quartz',1,21,6],['iron',13,21,6],['copper',7,16,3]]},{robot:36,battery:60,optic:40}),
-    mk('Labyrinth','maze',16,24,'Corridors. Plan the long way round.',
-      {rocks:6,ridges:[[3,0,3,18],[12,5,12,23],[4,4,10,4],[5,19,11,19]],
-       patches:[['iron',0,0,7],['copper',15,23,7],['quartz',0,23,5],['iron',15,0,5],['copper',7,1,4],['quartz',8,22,4]]},{pack3:30,optic:40,drone:12}),
-    mk('Twin Basins','twin',17,26,'Two basins meet at the hub.',
-      {rocks:12,ridges:[[8,0,8,9],[8,16,8,25]],patches:[['iron',1,1,7],['quartz',1,24,7],['copper',3,6,3],['copper',15,1,7],['iron',15,24,7],['quartz',13,19,3]]},{robot:48,drone:44}),
-    mk('Halcyon Heart','heart',18,28,'Crater, river and fault. Everything.',
-      {rocks:10,ridges:ring(9.5,14.5,5.6,[Math.PI/2,-Math.PI/2]).concat([[0,21,6,22],[7,22,11,23],[12,21,17,22],[0,4,14,4],[16,4,17,4]]),
-       patches:[['iron',0,0,7],['copper',17,0,7],['quartz',0,27,7],['iron',17,27,7],['copper',8,26,5],['quartz',8,1,5]]},{robot:44,drone:44,pack3:32}),
-  );
+// ---------- campaign: three worlds, each a chapter with its own size, look and tech tier ----------
+// Maps are written in portrait coordinates and turned sideways on landscape screens.
+const KT=['belt','miner','smelter','assembler','splitter','tunnel','storage'];           // Kessa IV tools
+const KR=['gear','circuit','frame','lens'];                                               // Kessa IV recipes
+const VR=KR.concat(['motor','battery','optic','pack1','pack2']);                          // + Vara
+const HR=VR.concat(['drone','robot','pack3']);                                            // + Halcyon
+const THEMES={
+  desert:{g1:'#241a18',g2:'#281d1a',grid:'#33241f',rock:'#5a3b32',edge:'#80564a'},
+  frost:{g1:'#18222c',g2:'#1b2631',grid:'#223140',rock:'#5d7385',edge:'#8aa3b6'},
+};
+const hubOf=(w,h)=>[Math.floor(w/2)-1,Math.floor(h/2)-1];
+// scale a map drawn at dw×dh up to the world's size; ridges stay solid, patches grow with the area
+function scaleMap(m,dw,dh,w,h){
+  const fx=w/dw,fy=h/dh,cl=(v,n)=>Math.max(0,Math.min(n-1,v));
+  return {patches:m.patches.map(([t,x,y,z])=>[t,cl(Math.round(x*fx),w),cl(Math.round(y*fy),h),Math.round(z*fx*fy)]),
+    ridges:(m.ridges||[]).map(([x0,y0,x1,y1])=>[Math.floor(Math.min(x0,x1)*fx),Math.floor(Math.min(y0,y1)*fy),cl(Math.ceil((Math.max(x0,x1)+1)*fx)-1,w),cl(Math.ceil((Math.max(y0,y1)+1)*fy)-1,h)]),
+    rocks:Math.round((m.rocks||0)*fx*fy)};
 }
+const ring=(cx,cy,rad,gaps)=>{const out=[];for(let y=Math.floor(cy-rad-1);y<=cy+rad+1;y++)for(let x=Math.floor(cx-rad-1);x<=cx+rad+1;x++){
+  if(Math.abs(Math.hypot(x+.5-cx,y+.5-cy)-rad)>.6)continue;const a=Math.atan2(y+.5-cy,x+.5-cx);
+  if(gaps.some(g=>Math.abs(Math.atan2(Math.sin(a-g),Math.cos(a-g)))<.3))continue;out.push([x,y,x,y]);}return out;};
+// one outpost; design maps are scaled to the world size and get a starter iron + copper seam beside the hub
+function outpost(world,name,brief,map,dw,dh,quota,newp){
+  const W0=WORLD_DEF[world],w=W0.w,h=W0.h,m=dw===w&&dh===h?map:scaleMap(map,dw,dh,w,h),[hx,hy]=map.hub&&dw===w?map.hub:hubOf(w,h);
+  const starter=world?[['iron',hx-3,hy+1,3],['copper',hx+5,hy+1,3]]:[];
+  return Object.assign({world,name,brief,w,h,hub:[hx,hy],big:world>0,theme:W0.theme,stock:{},tools:W0.tools,recipes:W0.recipes,quota,
+    patches:starter.concat(m.patches),ridges:m.ridges||[],rocks:m.rocks||0},newp?{newp}:{});
+}
+const WORLD_DEF=[
+  {name:'Kessa IV',w:11,h:16,theme:null,tools:KT,recipes:KR,seed:4242,tag:'The basics',tech:['plate','wire','glass','gear','circuit','frame','lens'],newTools:['splitter','tunnel','storage']},
+  {name:'Vara',w:13,h:19,theme:THEMES.desert,tools:KT.concat(['depot']),recipes:VR,seed:9191,tag:'Machines',tech:['motor','battery','optic','pack1','pack2'],newTools:['depot']},
+  {name:'Halcyon',w:16,h:24,theme:THEMES.frost,tools:KT.concat(['depot']),recipes:HR,seed:3131,tag:'Automation',tech:['drone','robot','pack3'],newTools:[]},
+];
+const LEVELS=[
+  // ---- Kessa IV · the basics: plates to circuits, frames and lenses ----
+  Object.assign(outpost(0,'First Light','One iron seam. Drill, smelter, belt to the hub.',{patches:[['iron',2,2,5],['iron',8,13,4],['copper',9,3,3]],rocks:7},11,16,{plate:20},'miner'),{tools:['belt','miner','smelter'],recipes:[]}),
+  Object.assign(outpost(0,'Copper Run','Plate and wire. Two ores, two lines.',{patches:[['iron',2,3,5],['copper',8,3,5],['copper',2,13,4],['iron',8,13,4]],rocks:9},11,16,{plate:25,wire:25}),{tools:['belt','miner','smelter'],recipes:[]}),
+  Object.assign(outpost(0,'Gear Works','Gears eat two plates each. Feed them well.',{patches:[['iron',1,2,6],['iron',9,13,5],['copper',9,2,4],['quartz',1,14,3]],rocks:9},11,16,{gear:16},'assembler'),{tools:['belt','miner','smelter','assembler','splitter'],recipes:['gear']}),
+  Object.assign(outpost(0,'Under the Ridge','Ridges split the map. Tunnel under them.',{patches:[['iron',2,1,5],['copper',8,1,5],['copper',2,14,4],['iron',8,14,4],['iron',1,6,3],['copper',9,9,3]],rocks:3,ridges:[[0,4,10,4],[0,12,10,12]]},11,16,{circuit:12},'tunnel'),{tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit']}),
+  Object.assign(outpost(0,'Glassworks','Lenses need glass. Quartz smelts slowly.',{patches:[['quartz',2,13,5],['copper',9,13,4],['iron',1,2,5],['quartz',9,2,4]],rocks:10},11,16,{glass:16,lens:8},'lens'),{tools:['belt','miner','smelter','assembler','splitter','tunnel'],recipes:['gear','circuit','lens']}),
+  outpost(0,'Sorting Line','One narrow pass. Mix, then sort with filters.',{hub:[4,11],patches:[['iron',2,1,6],['copper',8,1,6]],rocks:0,ridges:[[0,3,4,7],[6,3,10,7]]},11,16,{circuit:16,gear:12},'filter'),
+  outpost(0,'Framework','Frames want gears and plates at once.',{patches:[['iron',1,2,6],['copper',9,2,5],['quartz',1,13,5],['copper',9,13,5],['iron',5,15,3]],rocks:10},11,16,{frame:16,lens:10},'storage'),
+  outpost(0,'Kessa Prime','Everything Kessa makes, all at once.',{patches:[['iron',1,1,6],['iron',9,14,5],['copper',9,1,6],['copper',1,14,5],['quartz',1,7,4],['quartz',9,8,4]],rocks:8},11,16,{circuit:20,frame:16,lens:16}),
+  // ---- Vara · machines: motors, batteries, optics and the first research data (13×19, pan + zoom) ----
+  outpost(1,'Far Field','Ore at the edges. Depots save belts.',{patches:[['iron',1,0,6],['copper',9,0,5],['iron',9,15,6],['copper',1,15,4]],rocks:16},11,16,{motor:16,frame:16,circuit:12},'depot'),
+  outpost(1,'Logic Grid','Basic data, then logic data on top.',{patches:[['iron',1,2,6],['copper',9,2,5],['iron',9,13,5],['copper',1,13,5]],rocks:10},11,16,{pack2:16,motor:10,frame:10},'pack2'),
+  outpost(1,'Cold Glass','Two tiny quartz seams, far apart.',{patches:[['quartz',0,0,3],['quartz',10,15,3],['copper',9,1,5],['iron',1,14,5],['copper',1,8,3]],rocks:12},11,16,{optic:14,motor:10,frame:12},'optic'),
+  outpost(1,'The Canyon','Two thick walls. Tunnel out for glass.',{patches:[['quartz',1,1,5],['copper',9,1,5],['iron',5,1,3],['iron',1,14,5],['copper',9,14,4],['quartz',5,14,3]],rocks:4,ridges:[[0,3,10,4],[0,11,10,12]]},11,16,{battery:24,motor:16,optic:10,frame:12},'battery'),
+  outpost(1,'Thin Seams','Every patch is small. Spread out.',{patches:[['iron',1,1,3],['iron',9,14,3],['iron',1,12,3],['copper',9,1,3],['copper',5,15,3],['copper',8,4,3],['quartz',1,5,3],['quartz',9,10,3]],rocks:14},11,16,{optic:18,battery:18,motor:14,frame:12}),
+  outpost(1,'Data Spine','Logic data and motors share circuits.',{patches:[['iron',1,1,6],['copper',9,1,6],['quartz',1,14,5],['iron',9,14,5],['copper',5,15,3]],rocks:8},11,16,{pack2:24,motor:16,optic:12,frame:12}),
+  outpost(1,'Split World','Copper east, quartz west. Cross the wall.',{patches:[['iron',1,1,5],['quartz',1,14,5],['quartz',2,5,3],['copper',9,1,6],['copper',9,14,5],['iron',9,11,3]],rocks:6,ridges:[[5,0,5,5],[5,11,5,15]]},11,16,{battery:30,optic:24,motor:20,frame:14}),
+  outpost(1,'Vara Core','Everything Vara makes. Narrow gates.',{patches:[['iron',1,1,5],['copper',9,1,5],['quartz',5,1,3],['iron',9,14,5],['copper',1,14,5],['quartz',5,14,3]],rocks:8,ridges:[[0,4,3,4],[7,4,10,4],[0,11,3,11],[7,11,10,11]]},11,16,{pack2:40,optic:30,motor:30,battery:30,frame:16}),
+  // ---- Halcyon · automation: drones, robots, top research (16×24) ----
+  outpost(2,'Frost Shelf','Ice floes everywhere. Drones first.',{rocks:26,patches:[['iron',1,1,7],['copper',11,1,6],['iron',11,17,7],['copper',1,17,6],['quartz',6,0,4]]},13,19,{drone:14,optic:24,pack2:24,battery:20},'drone'),
+  outpost(2,'Glass Crater','A crater wall. Quartz waits outside.',{rocks:6,ridges:ring(6.5,10.5,5.3,[0,Math.PI]),patches:[['quartz',0,0,7],['quartz',12,19,7],['copper',12,0,5],['iron',0,19,6],['iron',6,1,4]]},13,20,{robot:12,drone:10,battery:30,motor:20},'robot'),
+  outpost(2,'Redwater','A rock river. Tunnel to the far bank.',{rocks:8,ridges:[[0,14,4,15],[5,15,9,16],[10,14,13,15]],patches:[['iron',1,1,6],['copper',12,1,6],['quartz',1,19,6],['iron',12,19,6],['copper',6,19,4]]},14,21,{pack3:12,drone:10,optic:20},'pack3'),
+  outpost(2,'Archipelago','Islands of rock. Weave between them.',{rocks:34,ridges:[[2,5,3,6],[9,4,10,5],[1,14,2,15],[11,15,12,16],[5,17,6,18],[7,2,8,3]],patches:[['iron',0,0,6],['copper',13,0,6],['quartz',0,21,6],['iron',13,21,6],['copper',6,21,4]]},14,22,{drone:20,robot:10,motor:30,frame:24}),
+  outpost(2,'Fault Lines','Four faults, one gap each.',{rocks:8,ridges:[[0,4,11,4],[13,4,14,4],[0,7,1,7],[3,7,14,7],[0,15,11,15],[13,15,14,15],[0,18,1,18],[3,18,14,18]],patches:[['iron',1,1,6],['copper',13,1,6],['quartz',7,5,3],['quartz',1,21,6],['iron',13,21,6],['copper',7,16,3]]},15,23,{robot:18,drone:16,pack3:8}),
+  outpost(2,'Labyrinth','Corridors. Plan the long way round.',{rocks:6,ridges:[[3,0,3,18],[12,5,12,23],[4,4,10,4],[5,19,11,19]],patches:[['iron',0,0,7],['copper',15,23,7],['quartz',0,23,5],['iron',15,0,5],['copper',7,1,4],['quartz',8,22,4]]},16,24,{pack3:20,robot:16,drone:12}),
+  outpost(2,'Twin Basins','Two basins meet at the hub.',{rocks:12,ridges:[[8,0,8,9],[8,16,8,25]],patches:[['iron',1,1,7],['quartz',1,24,7],['copper',3,6,3],['copper',15,1,7],['iron',15,24,7],['quartz',13,19,3]]},17,26,{robot:28,drone:28,pack3:12}),
+  outpost(2,'Halcyon Heart','Crater, river and fault. Everything.',{rocks:10,ridges:ring(8.5,12.5,5.2,[Math.PI/2,-Math.PI/2]).concat([[0,18,5,19],[6,19,10,20],[11,18,15,19],[0,3,12,3],[14,3,15,3]]),patches:[['iron',0,0,6],['copper',15,0,6],['quartz',0,23,6],['iron',15,23,6],['copper',7,22,4],['quartz',7,1,4]]},16,24,{robot:44,drone:44,pack3:30}),
+];
+const REC_V=4; // records from before the three-world campaign still count as cleared (1 star); new runs are stamped v:4
 // Par = a clean build: one final machine per goal at full speed, every input machine sized by ratio.
 function parFor(L){
   const base=it=>ORE_ITEMS.includes(it)?60/MINER_TIME:SMELT_OF[it]?60/SMELT[SMELT_OF[it]].time:60/RECIPES[it].time;
@@ -267,9 +225,9 @@ function parFor(L){
   return {time,cost:Math.round(cost*.75/5)*5};
 }
 for(const L of LEVELS){L.par=parFor(L);L.limit=Math.max(300,Math.ceil(L.par.time*3.5/60)*60);}
-const WORLDS=[{name:'Kessa IV',from:0,to:8,seed:4242},{name:'Vara',from:8,to:16,seed:9191},{name:'Halcyon',from:16,to:24,seed:3131}];
+const WORLDS=WORLD_DEF.map((w,k)=>Object.assign({},w,{from:LEVELS.findIndex(L=>L.world===k),to:LEVELS.length-[...LEVELS].reverse().findIndex(L=>L.world===k)}));
 const worldOf=i=>WORLDS.findIndex(w=>i>=w.from&&i<w.to);
-function loadCamp(){try{return JSON.parse(localStorage.getItem('throughput-camp'))||{};}catch(e){return {};}}
+function loadCamp(){try{const d=JSON.parse(localStorage.getItem('throughput-camp'))||{};for(const k in d)if(d[k]&&d[k].v!==REC_V)d[k]={restored:true};return d;}catch(e){return {};}}
 function saveCamp(d){try{localStorage.setItem('throughput-camp',JSON.stringify(d));}catch(e){}cloudPush();}
 function starsFor(i,rec){const L=LEVELS[i];rec=rec||loadCamp()[i];if(!rec)return 0;return 1+(rec.t!=null&&rec.t<=L.par.time?1:0)+(rec.c!=null&&rec.c<=L.par.cost?1:0);}
 function unlocked(i){return i===0||!!loadCamp()[i-1];}
@@ -1750,7 +1708,7 @@ function routePath(pts){let d=`M${pts[0][0]},${pts[0][1]}`;
     d+=` C${p1[0]+(p2[0]-p0[0])/6},${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6},${p2[1]-(p3[1]-p1[1])/6} ${p2[0]},${p2[1]}`;}return d;}
 function mapTerrain(w){
   const g=rng(WORLDS[w||0].seed),cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue('--'+n).trim();let h='';
-  const cols=w===2?['#5a3b32','#3f5953','#4b4058','#5d7385']:w?[v('ore-quartz'),v('ore-copper'),v('surface-1'),v('ore-quartz')]:[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('surface-1')];
+  const cols=w===2?['#5d7385','#3f5953','#8aa3b6','#223140']:w?['#5a3b32','#80564a',v('ore-copper'),'#33241f']:[v('ore-iron'),v('ore-copper'),v('ore-quartz'),v('surface-1')];
   for(let i=0;i<26;i++){const x=g()*360,y=g()*580,rx=14+g()*40,ry=8+g()*24;h+=`<ellipse cx="${x|0}" cy="${y|0}" rx="${rx|0}" ry="${ry|0}" fill="${cols[i%4]}" opacity="${(.45+g()*.4).toFixed(2)}" transform="rotate(${(g()*60-30)|0} ${x|0} ${y|0})"/>`;}
   for(const [cx,cy,n] of [[290,520,4],[60,150,5],[300,290,3],[110,420,3]])for(let k=1;k<=n;k++)h+=`<ellipse cx="${cx}" cy="${cy}" rx="${k*16}" ry="${k*11}" fill="none" stroke="${v('line')}" stroke-width="1"/>`;
   h+=`<path d="M0,372 C60,360 120,388 190,370 S300,352 360,366" fill="none" stroke="${v('world-rock-edge')}" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9"/>`;
@@ -1784,6 +1742,7 @@ function showLevels(w){
   const el=UI.h(`<div class="screen" role="main">
     <div class="screen__bar"><button class="icon-btn" id="lBack" aria-label="Back">${G('back')}</button><div class="screen__title">${W0.name}</div><span class="pill pill--accent">${G('star')}<span><span class="v">${ts}</span><span class="sub">/${LEVELS.length*3}</span></span></span></div>
     <div class="world-tabs"></div>
+    <div class="world-tech"><b>${W0.tag}</b>${W0.tech.map(k=>`<img alt="${ITEMS[k].name}" title="${ITEMS[k].name}" src="${ICON[k]}">`).join('')}${W0.newTools.map(t=>`<img alt="${NAME[t]}" title="${NAME[t]}" src="${toolIcon(t)}">`).join('')}${w?`<span class="world-tech__size">${W0.w}×${W0.h}</span>`:''}</div>
     <div class="omap fade-in"><svg viewBox="0 0 360 600" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Outposts">
       ${mapTerrain(w)}
       <path d="${routePath(pts)}" fill="none" stroke="${PAL['line-2']}" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round"/>
@@ -1794,6 +1753,13 @@ function showLevels(w){
   const sg=UI.seg(tabs,String(w),id=>{const k=+id;if(!unlocked(WORLDS[k].from)){UI.toast('lock','Clear '+LEVELS[WORLDS[k].from-1].name+' first');showLevels(w);return;}showLevels(k);});
   el.querySelector('.world-tabs').append(sg);
   showScreen(el);
+  // first time a new world opens: show what it adds
+  if(w>0&&unlocked(W0.from)){let seen=[];try{seen=JSON.parse(localStorage.getItem('throughput-worlds')||'[]');}catch(e){}
+    if(!seen.includes(w)){seen.push(w);try{localStorage.setItem('throughput-worlds',JSON.stringify(seen));}catch(e){}
+      setTimeout(()=>UI.modal({icon:'map',title:W0.name,sub:W0.tag,
+        body:`<div class="section-label" style="justify-content:center">New tech</div><div class="kv" style="justify-content:center">${W0.tech.map(k=>`<span class="chip chip--ghost">${itemImg(k)}${ITEMS[k].name}</span>`).join('')}${W0.newTools.map(t=>`<span class="chip chip--ghost"><img alt="" src="${toolIcon(t)}">${NAME[t]}</span>`).join('')}</div>
+          <div class="rows" style="margin-top:var(--s3)"><div class="row" style="cursor:default">${G('move')}<span class="row__label">${W0.w} × ${W0.h} maps<small>Drag to pan, pinch to zoom</small></span></div></div>`,
+        actions:[{label:'Explore',kind:'primary',icon:'map'}]}),350);}}
   el.querySelector('#lBack').onclick=()=>{UI.sound('tick');showMenu();};
   el.querySelectorAll('.onode:not(.locked)').forEach(g=>{const go=()=>{UI.sound('tick');showBrief(+g.dataset.i);};g.addEventListener('click',go);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});});
 }
@@ -1819,7 +1785,7 @@ function showBrief(i){
 function levelWin(){
   S.over=true;S.paused=true;clearRun();
   const i=S.level,L=LEVELS[i],t=S.time,c=buildCost(),camp=loadCamp(),prev=camp[i];
-  const rec={t:prev&&prev.t!=null?Math.min(prev.t,t):t,c:prev&&prev.c!=null?Math.min(prev.c,c):c};camp[i]=rec;saveCamp(camp);
+  const rec={v:REC_V,t:prev&&prev.t!=null?Math.min(prev.t,t):t,c:prev&&prev.c!=null?Math.min(prev.c,c):c};camp[i]=rec;saveCamp(camp);
   const tHit=t<=L.par.time,cHit=c<=L.par.cost,runStars=1+(tHit?1:0)+(cHit?1:0),next=i+1<LEVELS.length;
   UI.sound('win');
   UI.modal({icon:'trophy',tone:'good',title:'Outpost online',sub:L.name,
@@ -1949,7 +1915,7 @@ async function cloudInit(){
     // one-time progress restore the owner was given (grants/campaign: {id, clearedThrough})
     try{const g=await withTimeout(db.doc('grants/campaign').get(),8000);
       if(g.exists&&await user.isOwner()){const gd=g.data();if(gd.id&&gd.id!==Cloud.grantApplied){
-        for(let i=0;i<Math.min(+gd.clearedThrough||0,LEVELS.length);i++)if(!camp[i])camp[i]={restored:true};
+        for(let i=0;i<Math.min(+gd.clearedThrough||0,LEVELS.length);i++)if(!camp[i])camp[i]={restored:true,v:REC_V};
         Cloud.grantApplied=gd.id;}}}catch(e){}
     try{localStorage.setItem('throughput-camp',JSON.stringify(camp));}catch(e){}
     const best=Math.max(bestShift(),+remote.best||0);try{localStorage.setItem('throughput-best',best);}catch(e){}
