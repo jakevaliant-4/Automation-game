@@ -504,3 +504,12 @@ button.goal:active{transform:scale(.96)}
 .world-tabs .seg{width:100%}
 .world-tabs .seg__btn small{color:var(--text-2);font-weight:600;margin-left:var(--s1);font-variant-numeric:tabular-nums}
 .world-tabs .seg__btn .glyph{display:inline;vertical-align:-3px;margin-right:var(--s1)}
+
+/* ratio readout: what one machine eats and who feeds it */
+.feed{display:flex;flex-direction:column;gap:var(--s1);margin-top:var(--s2);padding-top:var(--s2);border-top:1px solid var(--line)}
+.feed__row{display:flex;align-items:center;gap:var(--s1);font-variant-numeric:tabular-nums;color:var(--text-2)}
+.feed__row b{color:var(--text-1)}
+.feed__row img{width:18px;height:18px}
+.feed__by{display:inline-flex;align-items:center;gap:2px;margin-left:auto;color:var(--text-1);font-weight:700}
+.feed__by .glyph{transform:rotate(180deg);color:var(--text-3)}
+.ins-rate{margin-left:4px;color:var(--text-2);font-weight:700;font-variant-numeric:tabular-nums}

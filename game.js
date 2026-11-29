@@ -16,26 +16,34 @@ const ITEMS={
   motor:{name:'Motor',color:'#ff7a59',shape:'hex',value:36},
   optic:{name:'Optic Array',color:'#b39dff',shape:'hex2',value:40},
   robot:{name:'Robot',color:'#ffd166',shape:'star',value:110},
+  frame:{name:'Frame',color:'#c9a46a',shape:'hex',value:12},
+  battery:{name:'Battery',color:'#9be15d',shape:'hex',value:14},
+  drone:{name:'Drone',color:'#ff9ecb',shape:'hex2',value:90},
   pack1:{name:'Basic Data',color:'#ff6b6b',shape:'pack',value:6},
   pack2:{name:'Logic Data',color:'#4cd47c',shape:'pack',value:30},
   pack3:{name:'Optic Data',color:'#5aa8ff',shape:'pack',value:90},
 };
-const SMELT={ironOre:{out:'plate',time:1.0},copperOre:{out:'wire',time:1.0},quartz:{out:'glass',time:1.4}};
+// Rates are chosen so ratios are whole numbers: drill 30/min, plate & wire smelter 60/min (= 2 drills), glass smelter 30/min (= 1 drill).
+const SMELT={ironOre:{out:'plate',time:1.0},copperOre:{out:'wire',time:1.0},quartz:{out:'glass',time:2.0}};
 const SMELT_OF={plate:'ironOre',wire:'copperOre',glass:'quartz'};
-const RECIPES={
-  gear:{in:{plate:2},time:1.5},
+const RECIPES={ // per assembler: gear/circuit/frame 30/min, battery 20, lens/motor/optic 15, drone 10, robot 7.5
+  gear:{in:{plate:2},time:2},
   circuit:{in:{plate:1,wire:2},time:2},
-  lens:{in:{glass:2,wire:1},time:2},
-  motor:{in:{gear:1,circuit:1},time:3},
-  optic:{in:{lens:1,circuit:1},time:3},
-  robot:{in:{motor:1,optic:1},time:4},
+  lens:{in:{glass:2,wire:1},time:4},
+  frame:{in:{plate:2,gear:1},time:2},
+  battery:{in:{plate:1,wire:1,glass:1},time:3},
+  motor:{in:{gear:1,circuit:1,plate:1},time:4},
+  optic:{in:{lens:1,circuit:1},time:4},
+  drone:{in:{motor:1,battery:1,frame:1},time:6},
+  robot:{in:{motor:1,optic:1,frame:1},time:8},
   pack1:{in:{plate:1,wire:1},time:2},
-  pack2:{in:{circuit:1,gear:1},time:4},
-  pack3:{in:{lens:1,motor:1},time:6},
+  pack2:{in:{pack1:1,circuit:1,gear:1},time:4},
+  pack3:{in:{pack2:1,lens:1,motor:1},time:6},
 };
 const PACKS=['pack1','pack2','pack3'];
 const ALL_RECIPES=Object.keys(RECIPES).filter(k=>!PACKS.includes(k));
 const ORE={iron:'ironOre',copper:'copperOre',quartz:'quartz'};
+const ORE_ITEMS=['ironOre','copperOre','quartz'];
 const TOOLS=[
   {id:'belt',name:'Belt',key:'1',cost:1},
   {id:'miner',name:'Drill',key:'2',cost:10},
@@ -63,9 +71,9 @@ const ALL_TOOLS=['belt','miner','smelter','assembler','splitter','tunnel','stora
 const STORE_CAP=60;
 let CARRY=0,STEP_TOL=0;
 const TUNNEL_RANGE=4, BGAP=.5; // belts hold items half a tile apart (2 per tile)
-const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[6,['lens']],[8,['motor']],[11,['optic']],[15,['robot']]];
-const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4],gear:[8,5.5],circuit:[8,6.5],lens:[6,7],motor:[5,11],optic:[5,12],robot:[3,22]};
-const MINER_TIME=1.6, MAX_ORDERS=3, HAND_T=.5; // hand mining: one ore every HAND_T seconds while held
+const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[5,['frame']],[6,['lens']],[8,['motor','battery']],[11,['optic']],[13,['drone']],[15,['robot']]];
+const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4.5],gear:[8,6],circuit:[8,7],frame:[8,7],lens:[6,9],battery:[6,9],motor:[5,14],optic:[5,15],drone:[3,24],robot:[3,28]};
+const MINER_TIME=2, MAX_ORDERS=3, HAND_T=.5; // hand mining: one ore every HAND_T seconds while held
 const UPG=[
   {id:'belt',name:'Belt speed',desc:'+25% belt throughput'},
   {id:'miner',name:'Drill speed',desc:'+25% ore output'},
@@ -75,8 +83,9 @@ function upgCostAt(lv){const c={pack1:8*(lv+1)};if(lv>=2)c.pack2=4*(lv-1);if(lv>
 const NEW_PIECE={ // shown behind (i) in briefings
   stock:'Every building costs items. Every delivery <b>refills</b> the stockpile.',
   pack1:'<b>Plate + wire</b> in an assembler. Feeds labs.',
-  pack2:'<b>Circuit + gear</b>. Second-tier research.',
-  pack3:'<b>Lens + motor</b>. Top-tier research.',
+  pack2:'<b>Basic + circuit + gear</b>. Three inputs: feed three sides.',
+  pack3:'<b>Logic + lens + motor</b>. Top-tier research.',
+  drone:'<b>Motor + battery + frame</b>. Three belts in.',
   depot:'Takes deliveries like the hub. Put it <b>next to the ore</b>.',
   dig:'Hold a bare ore tile to <b>dig</b> by hand.',
   miner:'Place on ore. Drag from it to aim the <b>arrow</b>.',
@@ -94,14 +103,14 @@ const UPKEEP={miner:1,smelter:2,assembler:4,splitter:.5,tunnel:.5,sorter:.5,depo
 const RESEARCH=[
   {id:'splitter',name:'Splitters',desc:'Share and filter belts',cost:{pack1:10},req:[],tier:0,col:0},
   {id:'quartz',name:'Quartz smelting',desc:'Quartz → glass',cost:{pack1:10},req:[],tier:0,col:1},
-  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire · unlocks Logic Data',cost:{pack1:15},req:[],tier:0,col:2},
+  {id:'circuit',name:'Circuits',desc:'Plate + 2 wire · unlocks Logic Data (Basic + circuit + gear)',cost:{pack1:15},req:[],tier:0,col:2},
   {id:'tunnel',name:'Tunnels',desc:'Pass under anything',cost:{pack1:20},req:['splitter'],tier:1,col:0},
-  {id:'lens',name:'Lenses',desc:'2 glass + wire',cost:{pack1:20,pack2:10},req:['quartz','circuit'],tier:1,col:1},
-  {id:'motor',name:'Motors',desc:'Gear + circuit',cost:{pack1:20,pack2:10},req:['circuit'],tier:1,col:2},
+  {id:'lens',name:'Lenses & batteries',desc:'Lens: 2 glass + wire · Battery: plate + wire + glass',cost:{pack1:20,pack2:10},req:['quartz','circuit'],tier:1,col:1},
+  {id:'motor',name:'Motors',desc:'Gear + circuit + plate',cost:{pack1:20,pack2:10},req:['circuit'],tier:1,col:2},
   {id:'storage',name:'Storage bins',desc:'Buffer 60 items',cost:{pack1:25},req:['tunnel'],tier:2,col:0},
-  {id:'optic',name:'Optic arrays',desc:'Lens + circuit · unlocks Optic Data',cost:{pack2:20,pack3:5},req:['lens','motor'],tier:2,col:1.5},
+  {id:'optic',name:'Optic arrays',desc:'Lens + circuit · unlocks Optic Data (Logic + lens + motor)',cost:{pack2:20,pack3:5},req:['lens','motor'],tier:2,col:1.5},
   {id:'depot',name:'Depots',desc:'Deliver from anywhere',cost:{pack1:40},req:['storage'],tier:3,col:0},
-  {id:'robot',name:'Robots',desc:'Motor + optic',cost:{pack2:30,pack3:20},req:['optic'],tier:3,col:1.5},
+  {id:'robot',name:'Robots & drones',desc:'Robot: motor + optic + frame · Drone: motor + battery + frame',cost:{pack2:30,pack3:20},req:['optic'],tier:3,col:1.5},
 ];
 const MILESTONES=[
   {item:'plate',n:50,bonus:{plate:15,wire:10},msg:'Lights are on at Kessa Station. Head office wants wire next.'},
@@ -116,7 +125,8 @@ const MILESTONES=[
   {item:'robot',n:100,bonus:{plate:500,wire:400,pack3:30},msg:'100 robots. Kessa Station is the best-run outpost in the company.'},
 ];
 function lhTools(){return ['belt','miner','smelter','assembler','lab'].concat(['splitter','tunnel','storage','depot'].filter(t=>S.res.has(t)),['delete','inspect']);}
-function lhRecipes(){const r=['gear','pack1'];for(const k of ['circuit','lens','motor','optic','robot'])if(S.res.has(k))r.push(k);
+function lhRecipes(){const r=['gear','frame','pack1'];for(const k of ['circuit','lens','motor','optic','robot'])if(S.res.has(k))r.push(k);
+  if(S.res.has('lens'))r.push('battery');if(S.res.has('robot'))r.push('drone');
   if(S.res.has('circuit'))r.push('pack2');if(S.res.has('optic'))r.push('pack3');return r;}
 function lhCanMake(i){return i==='plate'||i==='wire'||(i==='glass'&&S.res.has('quartz'))||S.recipes.includes(i);}
 const plotOf=(x,y)=>[Math.floor(x/LH.P),Math.floor(y/LH.P)];
@@ -164,36 +174,50 @@ const LEVELS=[
   {world:1,name:'Far Field',w:11,h:16,hub:[4,7],
    brief:'Ore at the edges. Depots save belts.',
    patches:[['iron',1,0,6],['copper',9,0,5],['iron',9,15,6],['copper',1,15,4]],rocks:16,ridges:[],
-   quota:{motor:10},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','motor'],par:{time:85,cost:210},limit:540,newp:'depot'},
+   quota:{motor:14},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','motor'],par:{time:85,cost:210},limit:540,newp:'depot'},
   {world:1,name:'Logic Grid',w:11,h:16,hub:[4,7],
    brief:'Packs and motors want the same circuits.',
    patches:[['iron',1,2,6],['copper',9,2,5],['iron',9,13,5],['copper',1,13,5]],rocks:10,ridges:[],
-   quota:{pack2:8,motor:4},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','pack1','pack2'],par:{time:95,cost:250},limit:600,newp:'pack2'},
+   quota:{pack2:10,motor:6},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','pack1','pack2'],par:{time:95,cost:250},limit:600,newp:'pack2'},
   {world:1,name:'Cold Glass',w:11,h:16,hub:[4,7],
    brief:'Two tiny quartz seams, far apart.',
    patches:[['quartz',0,0,3],['quartz',10,15,3],['copper',9,1,5],['iron',1,14,5],['copper',1,8,3]],rocks:12,ridges:[],
-   quota:{optic:8},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','lens','optic'],par:{time:95,cost:270},limit:600},
+   quota:{optic:12},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:['gear','circuit','lens','optic'],par:{time:95,cost:270},limit:600},
   {world:1,name:'The Canyon',w:11,h:16,hub:[4,7],
-   brief:'Small seams inside. Tunnel out for the rest.',
+   brief:'Batteries need all three. Tunnel out for them.',
    patches:[['quartz',1,1,5],['copper',9,1,5],['iron',5,1,3],['iron',1,14,5],['copper',9,14,4],['quartz',5,14,3],['iron',1,7,3],['copper',9,8,3]],rocks:4,ridges:[[0,3,10,4],[0,11,10,12]],
-   quota:{robot:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:105,cost:400},limit:660},
+   quota:{battery:24,motor:6},stock:{},tools:ALL_TOOLS,recipes:['gear','circuit','motor','battery'],par:{time:105,cost:400},limit:660},
   {world:1,name:'Thin Seams',w:11,h:16,hub:[4,7],
-   brief:'Every patch is small. Spread out.',
+   brief:'Drones, from small patches. Spread out.',
    patches:[['iron',1,1,3],['iron',9,14,3],['iron',1,12,3],['copper',9,1,3],['copper',5,15,3],['copper',8,4,3],['quartz',1,5,3],['quartz',9,10,3]],rocks:14,ridges:[],
-   quota:{robot:5},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:ALL_RECIPES,par:{time:115,cost:430},limit:720},
+   quota:{drone:6},stock:{},tools:ALL_TOOLS.concat(['depot']),recipes:ALL_RECIPES.filter(k=>k!=='robot'),par:{time:115,cost:430},limit:720,newp:'drone'},
   {world:1,name:'Three Tiers',w:11,h:16,hub:[4,7],
-   brief:'Every pack tier. Share the plates.',
+   brief:'Each pack eats the one before it.',
    patches:[['iron',1,1,6],['copper',9,1,6],['quartz',1,14,5],['iron',9,14,5],['copper',5,15,3]],rocks:8,ridges:[],
-   quota:{pack1:10,pack2:6,pack3:4},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:120,cost:470},limit:720,newp:'pack3'},
+   quota:{pack3:6},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:120,cost:470},limit:720,newp:'pack3'},
   {world:1,name:'Split World',w:11,h:16,hub:[4,7],
    brief:'Copper east, quartz west. Cross the wall.',
    patches:[['iron',1,1,5],['quartz',1,14,5],['quartz',2,5,3],['copper',9,1,6],['copper',9,14,5],['iron',9,11,3]],rocks:6,ridges:[[5,0,5,5],[5,11,5,15]],
    quota:{robot:8},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES,par:{time:120,cost:500},limit:780},
   {world:1,name:'Vara Core',w:11,h:16,hub:[4,7],
-   brief:'Robots, optics, top packs. One narrow gate each way.',
+   brief:'Robots, drones, top packs. Narrow gates.',
    patches:[['iron',1,1,5],['copper',9,1,5],['quartz',5,1,3],['iron',9,14,5],['copper',1,14,5],['quartz',5,14,3]],rocks:8,ridges:[[0,4,3,4],[7,4,10,4],[0,11,3,11],[7,11,10,11]],
-   quota:{robot:6,optic:4,pack3:3},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:140,cost:600},limit:900},
+   quota:{robot:5,drone:5,pack3:3},stock:{},tools:ALL_TOOLS,recipes:ALL_RECIPES.concat(PACKS),par:{time:140,cost:600},limit:900},
 ];
+// Par = a clean build: one final machine per goal at full speed, every input machine sized by ratio.
+function parFor(L){
+  const base=it=>ORE_ITEMS.includes(it)?60/MINER_TIME:SMELT_OF[it]?60/SMELT[SMELT_OF[it]].time:60/RECIPES[it].time;
+  const rate={},depth=it=>ORE_ITEMS.includes(it)?0:SMELT_OF[it]?1:1+Math.max(...Object.keys(RECIPES[it].in).map(depth));
+  const add=(it,r)=>{rate[it]=(rate[it]||0)+r;if(ORE_ITEMS.includes(it))return;if(SMELT_OF[it])return add(SMELT_OF[it],r);for(const [k,n] of Object.entries(RECIPES[it].in))add(k,r*n);};
+  let tmax=0,dmax=0;
+  for(const [q,n] of Object.entries(L.quota)){const r=base(q);add(q,r);tmax=Math.max(tmax,n/r*60);dmax=Math.max(dmax,depth(q));}
+  let cost=0,machines=0;
+  for(const [it,r] of Object.entries(rate)){const m=Math.ceil(r/base(it)-1e-6),t=ORE_ITEMS.includes(it)?'miner':SMELT_OF[it]?'smelter':'assembler';cost+=m*costN(t);machines+=m;}
+  cost+=machines*3; // belts
+  const time=Math.round((10+dmax*5+tmax+machines*1.2)/5)*5; // dig + fill the chain + produce + time spent building
+  return {time,cost:Math.round(cost/5)*5};
+}
+for(const L of LEVELS){L.par=parFor(L);L.limit=Math.max(300,Math.ceil(L.par.time*3.5/60)*60);}
 const WORLDS=[{name:'Kessa IV',from:0,to:8,seed:4242},{name:'Vara',from:8,to:16,seed:9191}];
 const worldOf=i=>WORLDS.findIndex(w=>i>=w.from&&i<w.to);
 function loadCamp(){try{return JSON.parse(localStorage.getItem('throughput-camp'))||{};}catch(e){return {};}}
@@ -216,8 +240,8 @@ const FONT_DISPLAY='"Chakra Petch",sans-serif',FONT_UI='Inter,sans-serif';
 const CATS=[
   {id:'ore',name:'Ores',color:'var(--cat-ore)',shape:'round',items:['ironOre','copperOre','quartz']},
   {id:'smelt',name:'Smelted',color:'var(--cat-smelt)',shape:'square',items:['plate','wire','glass']},
-  {id:'part',name:'Parts',color:'var(--cat-part)',shape:'hex',items:['gear','circuit','lens']},
-  {id:'adv',name:'Advanced',color:'var(--cat-adv)',shape:'diamond',items:['motor','optic','robot']},
+  {id:'part',name:'Parts',color:'var(--cat-part)',shape:'hex',items:['gear','circuit','frame','lens','battery']},
+  {id:'adv',name:'Advanced',color:'var(--cat-adv)',shape:'diamond',items:['motor','optic','drone','robot']},
   {id:'res',name:'Research',color:'var(--info)',shape:'round',items:['pack1','pack2','pack3']},
 ];
 const CAT_OF={};for(const c of CATS)for(const i of c.items)CAT_OF[i]=c.id;
@@ -252,12 +276,15 @@ function drawItem(c,t,x,y,r){
     c.strokeStyle=ink;c.fillStyle=ink;c.lineWidth=Math.max(1,r*.13);
     if(t==='gear'){c.beginPath();for(let k=0;k<12;k++){const a=k*Math.PI/6,rr=k%2?r*.36:r*.5;c[k?'lineTo':'moveTo'](Math.cos(a)*rr,Math.sin(a)*rr);}c.closePath();c.fill();c.fillStyle=it.color;c.beginPath();c.arc(0,0,r*.15,0,7);c.fill();}
     else if(t==='circuit'){c.fillRect(-r*.3,-r*.3,r*.6,r*.6);for(const k of [-.18,.18]){c.beginPath();c.moveTo(-r*.5,k*r);c.lineTo(r*.5,k*r);c.moveTo(k*r,-r*.5);c.lineTo(k*r,r*.5);c.stroke();}}
+    else if(t==='frame'){c.strokeRect(-r*.38,-r*.38,r*.76,r*.76);c.beginPath();c.moveTo(-r*.38,-r*.38);c.lineTo(r*.38,r*.38);c.moveTo(r*.38,-r*.38);c.lineTo(-r*.38,r*.38);c.stroke();}
+    else if(t==='battery'){c.fillRect(-r*.22,-r*.42,r*.44,r*.8);c.fillRect(-r*.1,-r*.54,r*.2,r*.12);c.fillStyle=it.color;c.fillRect(-r*.04,-r*.26,r*.08,r*.3);c.fillRect(-r*.15,-r*.15,r*.3,r*.08);}
     else{c.beginPath();c.ellipse(0,0,r*.24,r*.46,0,0,7);c.stroke();}
   }else{
     path([[0,-1],[.95,0],[0,1],[-.95,0]]);body();c.save();path([[0,-1],[.95,0],[0,1],[-.95,0]]);shine();c.restore();
     c.strokeStyle=ink;c.fillStyle=ink;c.lineWidth=Math.max(1,r*.13);
     if(t==='motor'){c.beginPath();c.arc(0,0,r*.36,0,7);c.stroke();for(let k=0;k<3;k++){const a=k*2.094;c.beginPath();c.moveTo(0,0);c.lineTo(Math.cos(a)*r*.36,Math.sin(a)*r*.36);c.stroke();}}
     else if(t==='optic'){c.beginPath();c.moveTo(-r*.45,0);c.quadraticCurveTo(0,-r*.42,r*.45,0);c.quadraticCurveTo(0,r*.42,-r*.45,0);c.stroke();c.beginPath();c.arc(0,0,r*.13,0,7);c.fill();}
+    else if(t==='drone'){c.beginPath();c.moveTo(-r*.34,-r*.34);c.lineTo(r*.34,r*.34);c.moveTo(r*.34,-r*.34);c.lineTo(-r*.34,r*.34);c.stroke();for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){c.beginPath();c.arc(a*r*.34,b*r*.34,r*.13,0,7);c.fill();}}
     else{c.fillRect(-r*.28,-r*.18,r*.16,r*.16);c.fillRect(r*.12,-r*.18,r*.16,r*.16);c.fillRect(-r*.22,r*.16,r*.44,r*.09);}
   }
   c.restore();
@@ -405,13 +432,13 @@ function newLongHaul(data){
 }
 function lhSave(){
   if(!S||S.mode!=='lh')return;
-  const d={v:2,seed:S.seed,stock:S.stock,owned:[...S.owned],bought:S.bought,res:[...S.res],upg:S.upg,shipped:S.shipped,ms:S.ms,
+  const d={v:3,seed:S.seed,stock:S.stock,owned:[...S.owned],bought:S.bought,res:[...S.res],upg:S.upg,shipped:S.shipped,ms:S.ms,
     contracts:S.contracts,nextContract:S.nextContract,resActive:S.resActive,time:S.time,saved:Date.now(),cam:{x:cam.x,y:cam.y,z:cam.z},msg:S.msg,
     bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&b.filters.some(Boolean)?b.filters:0)])};
   try{localStorage.setItem('throughput-lh',JSON.stringify(d));}catch(e){}
   cloudPush();
 }
-function lhLoad(){try{return JSON.parse(localStorage.getItem('throughput-lh'));}catch(e){return null;}}
+function lhLoad(){try{const d=JSON.parse(localStorage.getItem('throughput-lh'));return d&&d.v>=3?d:null;}catch(e){return null;}}
 function lhClear(){try{localStorage.removeItem('throughput-lh');}catch(e){}cloudPush();}
 function newLevel(i,land){
   const L=LEVELS[i];if(land==null)land=!isPortrait();
@@ -518,7 +545,7 @@ function accept(b,t,md){
     case 'belt': {if(md===(b.dir+2)%4)return false;const l=b.items[b.items.length-1];if(l&&l.p<BGAP-STEP_TOL-1e-9)return false;b.items.push({t,p:l?Math.min(CARRY,Math.max(0,l.p-BGAP)):CARRY,ed:md});return true;}
     case 'splitter': if(b.item)return false; b.item={t,p:0,ed:md}; return true;
     case 'sorter': if(b.item||md!==b.dir)return false; b.item={t,p:0,ed:md}; return true;
-    case 'tunnel': if(b.role!=='in'||b.item||md!==b.dir)return false; b.item={t,p:0,ed:md}; return true;
+    case 'tunnel': if(b.role!=='in'||b.item||md===(b.dir+2)%4)return false; b.item={t,p:0,ed:md}; return true;
     case 'smelter': if(md===(b.dir+2)%4||!SMELT[t]||b.inQ.length>=4)return false; if(t==='quartz'&&S.mode==='lh'&&!S.res.has('quartz'))return false; b.inQ.push(t); return true;
     case 'assembler': {if(md===(b.dir+2)%4)return false;const need=RECIPES[b.recipe].in[t];if(!need||(b.inv[t]||0)>=need*2)return false;b.inv[t]=(b.inv[t]||0)+1;return true;}
     case 'hub': case 'depot': deliver(t); return true;
@@ -534,7 +561,7 @@ function acceptsFrom(nb,md){
     case 'belt':return md!==(nb.dir+2)%4;
     case 'splitter':case 'hub':case 'depot':return true;
     case 'sorter':return md===nb.dir;
-    case 'tunnel':return nb.role==='in'&&md===nb.dir;
+    case 'tunnel':return nb.role==='in'&&md!==(nb.dir+2)%4;
     case 'miner':return false;
   }
   return md!==(nb.dir+2)%4;
@@ -742,7 +769,36 @@ function drawSplitter(c,b){
   if(!(b.filters&&b.filters.some(Boolean))){c.fillStyle=PAL.accent;c.beginPath();c.arc(cx,cy,4,0,7);c.fill();}
   c.lineWidth=1;
 }
+const OUTS=['miner','smelter','assembler','storage'];
+function feeds(nb,d){return !!nb&&((nb.type==='belt'&&nb.dir===d)||(OUTS.includes(nb.type)&&nb.dir===d)||(nb.type==='tunnel'&&nb.role==='out'&&nb.dir===d));}
+// -1 = straight; otherwise the direction items move as they enter from the side
+function beltCurve(b){
+  const back=(b.dir+2)%4;if(feeds(cell(b.x+DX[back],b.y+DY[back])?.b,b.dir))return -1;
+  let side=-1,n=0;for(const s2 of [(b.dir+1)%4,(b.dir+3)%4]){if(feeds(cell(b.x+DX[s2],b.y+DY[s2])?.b,(s2+2)%4)){side=(s2+2)%4;n++;}}
+  return n===1?side:-1;
+}
+// point at u (0..1) along a curved belt, in world pixels
+function curvePt(b,md,u){
+  const flip=((md-b.dir+4)%4)===3?-1:1,a=Math.PI-u*Math.PI/2,R=T/2;
+  const lx=T/2+R*Math.cos(a),ly=(-T/2+R*Math.sin(a))*flip;
+  const ang=b.dir*Math.PI/2,cs=Math.cos(ang),sn=Math.sin(ang);
+  return [b.x*T+T/2+lx*cs-ly*sn,b.y*T+T/2+lx*sn+ly*cs];
+}
 function drawBelt(c,b,time){
+  const md=b.cv!=null?b.cv:-1;
+  if(md>=0){
+    const flip=((md-b.dir+4)%4)===3?-1:1;
+    c.save();c.translate(b.x*T+T/2,b.y*T+T/2);c.rotate(b.dir*Math.PI/2);c.scale(1,flip);
+    const ox=T/2,oy=-T/2,ri=5,ro=T-5;
+    c.fillStyle=PAL.belt;c.beginPath();c.arc(ox,oy,ro,Math.PI/2,Math.PI);c.arc(ox,oy,ri,Math.PI,Math.PI/2,true);c.closePath();c.fill();
+    c.strokeStyle=PAL['belt-rail'];c.lineWidth=3;c.beginPath();c.arc(ox,oy,ro-1.5,Math.PI/2,Math.PI);c.stroke();c.beginPath();c.arc(ox,oy,ri+1.5,Math.PI/2,Math.PI);c.stroke();
+    c.save();c.beginPath();c.arc(ox,oy,ro-3,Math.PI/2,Math.PI);c.arc(ox,oy,ri+3,Math.PI,Math.PI/2,true);c.closePath();c.clip();
+    const sp=(time*(S?beltSpeed():2))%0.5;c.strokeStyle=PAL['belt-chev'];c.lineWidth=3;
+    for(let k=-1;k<3;k++){const u=sp+k*.5;if(u<-.2||u>1.2)continue;const a=Math.PI-u*Math.PI/2,R=T/2;
+      const px=ox+R*Math.cos(a),py=oy+R*Math.sin(a),tx=Math.sin(a),ty=-Math.cos(a),nx=Math.cos(a),ny=Math.sin(a);
+      c.beginPath();c.moveTo(px-tx*5+nx*8,py-ty*5+ny*8);c.lineTo(px+tx*3,py+ty*3);c.lineTo(px-tx*5-nx*8,py-ty*5-ny*8);c.stroke();}
+    c.restore();c.restore();return;
+  }
   c.save();c.translate(b.x*T+T/2,b.y*T+T/2);c.rotate(b.dir*Math.PI/2);
   c.fillStyle=PAL.belt;c.fillRect(-T/2,-T/2+5,T,T-10);
   c.fillStyle=PAL['belt-rail'];c.fillRect(-T/2,-T/2+3,T,3);c.fillRect(-T/2,T/2-6,T,3);
@@ -766,7 +822,7 @@ function drawTunnel(c,b,preview){
 function drawBuilding(c,b,time,preview){
   const px=b.x*T,py=b.y*T,cx=px+T/2,cy=py+T/2;
   if(b.type==='splitter'){drawSplitter(c,b);return;}
-  if(b.type==='belt'){drawBelt(c,b,time);return;}
+  if(b.type==='belt'){if(!preview)b.cv=beltCurve(b);drawBelt(c,b,time);return;}
   if(b.type==='tunnel'){drawTunnel(c,b,preview);return;}
   if(b.type==='storage'){
     plate(c,px,py,PAL['m-store'],PAL['m-store-edge']);
@@ -824,6 +880,7 @@ function itemPos(b,it){
     if(b.role!=='in'&&it.p<.5)return null;
   }
   if(b.type==='splitter'&&it.p>=.5)return[cx,cy];
+  if(b.type==='belt'&&b.cv>=0&&it.ed===b.cv)return curvePt(b,b.cv,Math.max(0,Math.min(1,it.p)));
   if(it.p<.5){const ex=cx-DX[it.ed]*T/2,ey=cy-DY[it.ed]*T/2,k=it.p*2;return[ex+(cx-ex)*k,ey+(cy-ey)*k];}
   const k=(it.p-.5)*2;return[cx+DX[b.dir]*T/2*k,cy+DY[b.dir]*T/2*k];
 }
@@ -995,12 +1052,17 @@ function selStatus(b){
   }
   return null;
 }
+function feedHTML(item){ // what one machine making `item` at full speed eats, and the machines that supply it
+  const am=machMult(),rc=RECIPES[item],own=rc?60/rc.time*am:60/SMELT[SMELT_OF[item]].time*am;
+  const ins=rc?Object.entries(rc.in).map(([k,n])=>[k,own*n]):[[SMELT_OF[item],own]];
+  return `<div class="feed">${ins.map(([k,rt])=>{const pl=planFor(k,rt);return `<span class="feed__row">${itemImg(k)}<b>${f1(rt)}</b>/min<span class="feed__by">${G('chev','glyph glyph--sm')}<img alt="" src="${toolIcon(pl.machine,pl.machine==='assembler'?k:'')}">×${f1(pl.count)}</span></span>`;}).join('')}</div>`;
+}
 function detailHTML(b){
   const n=t=>ITEMS[t].name,am=machMult();
   switch(b.type){
     case 'miner':return `${itemImg(b.ore,'')} <b>${f1(60/MINER_TIME*minerMult())}</b> ore/min max`;
-    case 'smelter':return b.cur?`<b>${f1(60/SMELT[b.cur].time*am)}</b>/min max · queue ${b.inQ.length}/4`:`Queue ${b.inQ.length}/4`;
-    case 'assembler':{const r=RECIPES[b.recipe];return `<b>${f1(60/r.time*am)}</b>/min max<div class="pop-row">${Object.entries(r.in).map(([k,v])=>`${itemImg(k)} ${b.inv[k]||0}/${v}`).join(' &nbsp; ')}</div>`;}
+    case 'smelter':return b.cur?`${itemImg(SMELT[b.cur].out)} <b>${f1(60/SMELT[b.cur].time*am)}</b>/min max${feedHTML(SMELT[b.cur].out)}`:`Queue ${b.inQ.length}/4 · plate & wire 60/min, glass 30/min`;
+    case 'assembler':{const r=RECIPES[b.recipe];return `${itemImg(b.recipe)} <b>${f1(60/r.time*am)}</b>/min max<div class="pop-row">${Object.entries(r.in).map(([k,v])=>`${itemImg(k)} ${b.inv[k]||0}/${v}`).join(' &nbsp; ')}</div>${feedHTML(b.recipe)}`;}
     case 'lab':{const e=Object.entries(b.packs).filter(([k,n])=>n>0);return (e.length?`<div class="pop-row">${e.map(([k,v])=>`${itemImg(k)} ${v}`).join(' &nbsp; ')}</div>`:'Empty')+(S.resActive?'':'<div>Pick a project in the book</div>');}
     case 'storage':{const c={};for(const t of b.store)c[t]=(c[t]||0)+1;return Object.keys(c).length?`<div class="pop-row">${Object.entries(c).map(([k,v])=>`${itemImg(k)} ${v}`).join(' &nbsp; ')}</div>`:'Empty';}
     case 'belt':return `Up to <b>${f1(60*beltSpeed()/BGAP)}</b>/min`;
@@ -1050,13 +1112,13 @@ function rotateAction(){
 function updateRot(){renderTray();}
 
 // ---------- pickers ----------
-function recipeInputs(k){return Object.entries(RECIPES[k].in).map(([i,n])=>`${n>1?n+'×':''}<img alt="" src="${ICON[i]}">`).join('+');}
+function recipeInputs(k){return Object.entries(RECIPES[k].in).map(([i,n])=>`${n>1?n+'×':''}<img alt="" src="${ICON[i]}">`).join('+')+`<span class="ins-rate">${f1(60/RECIPES[k].time)}/m</span>`;}
 function openRecipePicker(b){
   const cur=b?b.recipe:recipe;
   const locked=new Set(ALL_RECIPES.filter(k=>!S.recipes.includes(k)));
   const items=S.mode==='camp'?S.recipes:ALL_RECIPES;
   const sh=UI.sheet({title:'Recipe',iconSrc:b?toolIcon('assembler',cur):toolIcon('assembler'),sub:b?'Assembler':'New assemblers',
-    info:'Each recipe shows its inputs. Rates are in the book.',
+    info:'Inputs, then output per minute. 3-input recipes: feed three sides.',
     body:UI.itemPicker({items,cats:CATS,icon:k=>ICON[k],name:k=>ITEMS[k].name,selected:cur,locked,inputs:recipeInputs,
       onPick:k=>{if(b){if(b.recipe!==k){beginOp();record(b.x,b.y);const old=recipe;recipe=k;setRecipeOn(b);recipe=old;endOp();}}else recipe=k;
         trayKey='';renderTray();setTimeout(()=>sh.close(),140);}})});
@@ -1171,7 +1233,6 @@ function completeResearch(){
 const buyResearch=startResearch;
 
 // ---------- production planner ----------
-const ORE_ITEMS=['ironOre','copperOre','quartz'];
 function planFor(item,rate){
   const am=machMult(),drill=60/MINER_TIME*minerMult();
   if(ORE_ITEMS.includes(item))return {item,rate,machine:'miner',count:rate/drill,kids:[]};
@@ -1798,7 +1859,7 @@ function frame(now){
 newShift();
 {const hd=window.claude&&window.claude.hot&&window.claude.hot.data;const run=(hd&&hd.run)||readLocal('throughput-run');
  if(!(run&&bootRun(run)))showMenu();}
-window.__T={get S(){return S},handStep,get drag(){return drag},set drag(v){drag=v},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,startUpgrade,deliver,canAfford,missing,BCOST,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
+window.__T={get S(){return S},beltCurve,handStep,get drag(){return drag},set drag(v){drag=v},newShift,newLongHaul,lhSave,lhLoad,startLongHaul,buyResearch,startUpgrade,deliver,canAfford,missing,BCOST,claimPlot,cam,place,step,remove,undo,relink,newLevel,LEVELS,
   setRecipe:r=>recipe=r,setFilter:f=>splitTpl=f,setTool,showLevels,showBrief,levelWin,levelFail,gameOver,showPauseMenu,showHelp,openBook,openGoals,openSplitEditor,openRecipePicker,showMenu,startGame,selectAt:(x,y)=>selectAt({x,y}),
   get sel(){return sel}};
 requestAnimationFrame(frame);

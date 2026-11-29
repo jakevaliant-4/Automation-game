@@ -124,3 +124,12 @@ Files:
 - Rewards (orders, contracts, milestones, land) are item bundles, never cash.
 - Research and upgrades are paid in **data packs** (pack1 Basic, pack2 Logic, pack3 Optic — category `res`, flask icon with tier dots) crafted by assemblers and fed into **Labs**. One project at a time (`S.resActive`). Labs show a flask with fill + progress bar.
 - Outposts score a **parts par** (sum of building costs), shown with the grid glyph.
+
+## 11. Rates and ratios (keep numbers whole)
+- Drill 30/min · plate & wire smelter 60/min (= 2 drills) · glass smelter 30/min (= 1 drill).
+- Assemblers: gear, circuit, frame 30/min · battery 20 · lens, motor, optic 15 · drone 10 · robot 7.5.
+- Science chains: Basic = plate + wire · Logic = Basic + circuit + gear · Optic = Logic + lens + motor.
+- Recipes may have 3 inputs: an assembler takes from all three non-output sides, or from one mixed belt.
+- Machine details show output/min and a feed line per input: rate/min ← machine × count (`feedHTML`).
+- Outpost pars come from `parFor(L)` (one final machine per goal, inputs sized by ratio), never hand-typed.
+- Belts fed only from one side draw as a quarter curve (`beltCurve`), and items follow the arc.
