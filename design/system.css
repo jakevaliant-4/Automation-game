@@ -266,7 +266,7 @@ button.goal:active{transform:scale(.96)}
 
 /* ---------- playfield ---------- */
 .stage{position:relative;flex:1;min-height:0;display:grid;place-items:center;overflow:hidden;background:var(--bg-0)}
-.stage canvas{display:block;touch-action:none}
+.stage canvas{display:block;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .status{position:absolute;top:var(--s3);left:50%;transform:translate(-50%,-6px);opacity:0;z-index:2;pointer-events:none;
   display:flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 10px;border-radius:var(--r-full);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);
   font-size:var(--fs-label);font-weight:700;letter-spacing:.04em;transition:opacity var(--t-tray) var(--ease-std),transform var(--t-tray) var(--ease-out)}

@@ -878,7 +878,7 @@ function render(){
     for(const b of S.bs)if(b.type==='tunnel'&&b.role==='in'&&b.partner){c.beginPath();c.moveTo(b.x*T+T/2,b.y*T+T/2);c.lineTo(b.partner.x*T+T/2,b.partner.y*T+T/2);c.stroke();}
     c.setLineDash([]);c.lineWidth=1;
   }
-  if(drag&&drag.mode==='mine'&&NOW()-drag.t0>=.12){const q=drag.p,cx=(q.x+.5)*T,cy=(q.y+.5)*T;
+  if(drag&&drag.mode==='mine'&&NOW()-drag.t0>=120){const q=drag.p,cx=(q.x+.5)*T,cy=(q.y+.5)*T;
     c.strokeStyle='rgba(0,0,0,.45)';c.lineWidth=4;c.beginPath();c.arc(cx,cy,T*.42,0,7);c.stroke();
     c.strokeStyle=PAL.accent;c.lineCap='round';c.beginPath();c.arc(cx,cy,T*.42,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,drag.acc/HAND_T));c.stroke();c.lineCap='butt';c.lineWidth=1;}
   else if(!S.bs.length&&!(S.dug>=6)&&!S.over){if(!S.hint||cell(S.hint.x,S.hint.y).b){let best=null,bd=1e9;
@@ -1355,8 +1355,9 @@ function act(x,y,mode,dir){
 }
 function canHand(p){const c=cell(p.x,p.y);return !!(c&&!c.b&&ORE[c.t]&&owns(p.x,p.y)&&!S.over);}
 function handStep(dt){
+  if(drag&&drag.mode==='pend'&&NOW()-drag.t0>=280){curOps=null;drag={mode:'mine',p:drag.p,sx:drag.sx,sy:drag.sy,cx:drag.cx,cy:drag.cy,acc:0,t0:NOW()-120};UI.haptic(8);}
   if(!drag||drag.mode!=='mine')return;
-  if(NOW()-drag.t0<.12)return; // a quick tap is not a dig
+  if(NOW()-drag.t0<120)return; // a quick tap is not a dig
   if(S.paused&&!S.over){S.paused=false;updateUI();}
   drag.acc+=dt;
   if(drag.acc>=HAND_T){drag.acc-=HAND_T;const o=ORE[cell(drag.p.x,drag.p.y).t];
@@ -1384,11 +1385,13 @@ cv.addEventListener('pointerdown',e=>{
   const ex=cell(p.x,p.y).b;
   if(tool==='inspect'){drag={mode:'select',p};return;}
   if(ex){drag={mode:'place',last:p,start:p,tapOn:ex};return;}
-  if(canHand(p)&&BUILD.includes(tool)&&!canAfford(BCOST[tool])){curOps=null;sel=null;drag={mode:'mine',p,sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,acc:0,t0:NOW()};return;}
-  sel=null;drag={mode:'place',last:p,start:p};act(p.x,p.y,'place',gdir);
-  if(!cell(p.x,p.y).b&&canHand(p)){curOps=null;drag={mode:'mine',p,sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,acc:0,t0:NOW()};return;}
-  const nb=cell(p.x,p.y).b;if(nb&&nb!==ex&&AIMABLE(nb.type))drag={mode:'aim',b:nb,p,moved:true,rec:true,placed:true};
+  if(canHand(p)&&BUILD.includes(tool)){sel=null;drag={mode:'pend',p,sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,t0:NOW()};return;}
+  startPlace(p);
 });
+function startPlace(p){
+  sel=null;drag={mode:'place',last:p,start:p};act(p.x,p.y,'place',gdir);
+  const nb=cell(p.x,p.y).b;if(nb&&AIMABLE(nb.type))drag={mode:'aim',b:nb,p,moved:true,rec:true,placed:true};
+}
 cv.addEventListener('pointermove',e=>{
   if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pinch&&ptrs.size>=2){const q=pinchInfo();const wx=cam.x+pinch.vx/cam.z,wy=cam.y+pinch.vy/cam.z;
@@ -1396,6 +1399,7 @@ cv.addEventListener('pointermove',e=>{
   if(drag&&drag.mode==='pan'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>8)drag.moved=true;if(!drag.moved)return;const r=cv.getBoundingClientRect();
     cam.x=drag.cx-(e.clientX-drag.sx)/r.width*VW/cam.z;cam.y=drag.cy-(e.clientY-drag.sy)/r.height*VH/cam.z;clampCam();return;}
   if(drag&&drag.mode==='aim'){if(aimAt(drag,e))drag.moved=true;return;}
+  if(drag&&drag.mode==='pend'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=10)return;startPlace(drag.p);if(drag.mode==='aim'){aimAt(drag,e);return;}}
   if(drag&&drag.mode==='mine'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>12){
     if(S.mode==='lh'&&tool==='inspect')drag={mode:'pan',sx:drag.sx,sy:drag.sy,cx:drag.cx,cy:drag.cy,p:drag.p,moved:true};else drag=null;}return;}
   const p=tileOf(e);const inside=!!cell(p.x,p.y);
@@ -1416,6 +1420,7 @@ function endDrag(e){
   if(e)ptrs.delete(e.pointerId);
   if(ptrs.size<2)pinch=null;
   if(!drag){if(e&&e.pointerType!=='mouse')hover=null;return;}
+  if(drag.mode==='pend'){startPlace(drag.p);drag=null;endOp();renderTray();if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='mine'){drag=null;if(e&&e.pointerType!=='mouse')hover=null;return;}
   if(drag.mode==='pan'){if(!drag.moved&&cell(drag.p.x,drag.p.y)){if(S.mode==='lh'&&!owns(drag.p.x,drag.p.y))claimPlot(drag.p.x,drag.p.y);else selectAt(drag.p);}drag=null;return;}
   if(drag.mode==='select'){selectAt(drag.p);drag=null;endOp();return;}
@@ -1748,7 +1753,7 @@ cloudInit();
 function serializeRun(){
   if(!S||!S.started||S.over)return null;
   if(S.mode==='lh')return {v:1,mode:'lh',saved:Date.now()};
-  const r={v:1,mode:S.mode,saved:Date.now(),stock:S.stock,resActive:S.resActive,time:S.time,speed:S.speed,orders:S.orders,cam:{x:cam.x,y:cam.y,z:cam.z},
+  const r={v:1,e:3,mode:S.mode,saved:Date.now(),stock:S.stock,resActive:S.resActive,time:S.time,speed:S.speed,orders:S.orders,cam:{x:cam.x,y:cam.y,z:cam.z},
     bs:S.bs.map(b=>[b.type,b.x,b.y,b.dir,b.recipe||(b.filters&&b.filters.some(Boolean)?b.filters:0)])};
   if(S.mode==='camp'){r.level=S.level;r.land=S.land;}
   else Object.assign(r,{seed:S.seed,W,H,strikes:S.strikes,completed:S.completed,earned:S.earned,nextOrder:S.nextOrder,oid:S.oid,introduced:[...S.introduced],upg:S.upg});
@@ -1761,7 +1766,7 @@ function restoreRun(r){
   if(r.mode==='lh'){startLongHaul();return true;}
   if(r.mode==='camp'&&!LEVELS[r.level])return false;
   startGame(()=>r.mode==='camp'?newLevel(r.level,r.land):newShift({seed:r.seed,W:r.W,H:r.H}),true);
-  if(r.stock)S.stock=r.stock;S.resActive=r.resActive||null;S.time=r.time;S.orders=(r.orders||S.orders).map(o=>typeof o.reward==='number'?Object.assign(o,{reward:{plate:Math.round(o.reward/5),wire:Math.round(o.reward/7)}}):o);
+  S.stock=r.e===3&&r.stock?r.stock:{};S.resActive=r.resActive||null;S.time=r.time;S.orders=(r.orders||S.orders).map(o=>typeof o.reward==='number'?Object.assign(o,{reward:{plate:Math.round(o.reward/5),wire:Math.round(o.reward/7)}}):o);
   if(r.mode==='shift'){S.strikes=r.strikes;S.completed=r.completed;S.earned=r.earned;S.nextOrder=r.nextOrder;S.oid=r.oid;S.introduced=new Set(r.introduced||[]);S.upg=r.upg||S.upg;}
   for(const [type,x,y,dir,extra] of r.bs||[]){const c=cell(x,y);if(!c||c.b||!(type in COST)||c.t==='rock'||(type==='miner'&&!ORE[c.t]))continue;
     const b=makeBuilding(type,x,y,dir);if(type==='assembler'&&RECIPES[extra])b.recipe=extra;
