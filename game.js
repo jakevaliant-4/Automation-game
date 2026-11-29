@@ -75,9 +75,9 @@ const TIERS=[[0,['plate','wire']],[2,['glass']],[3,['gear','circuit']],[5,['fram
 const OBASE={plate:[12,3.2],wire:[12,3.2],glass:[10,4.5],gear:[8,6],circuit:[8,7],frame:[8,7],lens:[6,9],battery:[6,9],motor:[5,14],optic:[5,15],drone:[3,24],robot:[3,28]};
 const MINER_TIME=2, MAX_ORDERS=3, HAND_T=.5; // hand mining: one ore every HAND_T seconds while held
 const UPG=[
-  {id:'belt',name:'Belt speed',desc:'+25% belt throughput'},
-  {id:'miner',name:'Drill speed',desc:'+25% ore output'},
-  {id:'machine',name:'Machine speed',desc:'+25% machine speed'},
+  {id:'belt',name:'Belt speed',rate:lv=>`${f1(60*2*(1+.25*lv)/BGAP)} items/min a belt`},
+  {id:'miner',name:'Drill speed',rate:lv=>`${f1(60/MINER_TIME*(1+.25*lv))} ore/min a drill`},
+  {id:'machine',name:'Machine speed',rate:lv=>`${f1(100*(1+.25*lv))}% machine pace`},
 ];
 function upgCostAt(lv){const c={pack1:8*(lv+1)};if(lv>=2)c.pack2=4*(lv-1);if(lv>=4)c.pack3=3*(lv-3);return c;}
 const NEW_PIECE={ // the (i) behind a briefing's "New" card; tools fall back to TOOL_INFO
@@ -849,7 +849,10 @@ function drawBuilding(c,b,time,preview){
     const n=b.packs?Object.values(b.packs).reduce((a,v)=>a+v,0):0;if(n||preview){c.fillStyle=PAL.info;c.globalAlpha*=.75;c.beginPath();c.moveTo(-7.5,6);c.lineTo(7.5,6);c.lineTo(8.5,9);c.quadraticCurveTo(9,10,7,10);c.lineTo(-7,10);c.quadraticCurveTo(-9,10,-8.5,9);c.fill();}c.restore();
     if(!preview&&b.timer>0){c.fillStyle='rgba(0,0,0,.5)';rr(c,px+8,py+T-11,T-16,3.5,1.75);c.fill();c.fillStyle=PAL.info;rr(c,px+8,py+T-11,Math.max(3.5,(T-16)*Math.min(1,b.timer/LAB_TIME)),3.5,1.75);c.fill();}
     return;}
-  if(b.type==='depot'){plate(c,px,py,PAL.hub,PAL.accent);c.strokeStyle=PAL.accent;c.lineWidth=2.4;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(cx,cy-9);c.lineTo(cx,cy+3);c.moveTo(cx-5,cy-2);c.lineTo(cx,cy+3);c.lineTo(cx+5,cy-2);c.moveTo(cx-9,cy+4);c.lineTo(cx-9,cy+9);c.lineTo(cx+9,cy+9);c.lineTo(cx+9,cy+4);c.stroke();return;}
+  if(b.type==='depot'){plate(c,px,py,PAL.hub,PAL.accent); // loading bay: roll-up door with slats, a lit bay lamp
+    c.fillStyle='#3a3220';rr(c,cx-11,cy-9,22,17,2);c.fill();c.strokeStyle=PAL.accent;c.lineWidth=1.6;
+    for(const y of [-5,-1,3])  {c.beginPath();c.moveTo(cx-9,cy+y);c.lineTo(cx+9,cy+y);c.stroke();}
+    c.fillStyle=PAL.accent;c.fillRect(cx-12,cy+9,24,2.5);c.beginPath();c.arc(cx,cy-12,1.8,0,7);c.fill();return;}
   const col={miner:['m-drill','m-drill-edge'],smelter:['m-smelt','m-smelt-edge'],assembler:['m-asm','m-asm-edge']}[b.type];
   if(!col)return;
   plate(c,px,py,PAL[col[0]],PAL[col[1]]);
@@ -935,7 +938,7 @@ function render(){
         const mx=(x0+x1)/2*T,my=(y0+y1)/2*T,ok=canAfford(cost);
         c.font=`700 15px ${FONT_DISPLAY}`;const ents=Object.entries(cost),seg=ents.map(([k,n])=>c.measureText(String(n)).width+26);const w=seg.reduce((a,b)=>a+b,0)+34;
         c.fillStyle='rgba(12,16,21,.9)';rr(c,mx-w/2,my-17,w,34,17);c.fill();c.strokeStyle=ok?PAL.accent:PAL['line-2'];c.lineWidth=1.5;c.stroke();
-        c.strokeStyle=ok?PAL.accent:PAL['text-2'];c.lineWidth=2;c.beginPath();c.moveTo(mx-w/2+12,my);c.lineTo(mx-w/2+22,my);c.moveTo(mx-w/2+17,my-5);c.lineTo(mx-w/2+17,my+5);c.stroke();
+        c.strokeStyle=ok?PAL.accent:PAL['text-2'];c.fillStyle=c.strokeStyle;c.lineWidth=2;c.beginPath();c.moveTo(mx-w/2+14,my+8);c.lineTo(mx-w/2+14,my-8);c.stroke();c.beginPath();c.moveTo(mx-w/2+14,my-8);c.lineTo(mx-w/2+22,my-5);c.lineTo(mx-w/2+14,my-2);c.fill(); // survey stake
         let px=mx-w/2+30;c.textAlign='left';c.textBaseline='middle';
         for(let q=0;q<ents.length;q++){const [k,n]=ents[q];drawItem(c,k,px+8,my,7);c.fillStyle=(S.stock[k]||0)>=n?PAL.accent:PAL['text-2'];c.fillText(String(n),px+18,my+1);px+=seg[q];}
       }
@@ -1236,7 +1239,7 @@ function costChips(c,got){return `<span class="kv">${Object.entries(c).map(([k,n
 function upgradesHTML(){
   const a=S.resActive,lab=S.bs.some(b=>b.type==='lab');
   return (S.bs.some(b=>b.type==='lab')?'':`<div class="oos"><span class="stamp stamp--warn">Out of order</span><span>No lab on site. Build one and feed it data packs.</span></div>`)+'<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
-    return `<div class="row${lab?'':' is-idle'}"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<span class="lamps" aria-label="Level ${lv}">${[0,1,2,3,4].map(k=>`<i class="${k<lv?'on':''}"></i>`).join('')}</span><small>${u.desc} a level</small><small>${costChips(c,act?a.got:null)}</small></span>
+    return `<div class="row${lab?'':' is-idle'}"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<span class="ticks" aria-label="Level ${lv}">${[0,1,2,3,4,5].map(k=>`<i class="${k<=lv?'on':''}"></i>`).join('')}</span><small>${u.rate(lv)} ${G('chev','glyph glyph--sm glyph--inline')} ${u.rate(lv+1)}</small><small>${costChips(c,act?a.got:null)}</small></span>
       ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:(lab?`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Start</button>`:'')}</div>`;}).join('')+'</div>'
 ;
 }
@@ -1318,9 +1321,9 @@ function plannerPanel(){
   draw();return el;
 }
 function stockHTML(){
-  const cell=k=>`<div class="bin"><span class="bin__tag">${ITEMS[k].name}</span>${itemImg(k)}<b>${fmtN(S.stock[k]||0)}</b></div>`;
-  return CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
-    return `<div class="picker__group"><div class="picker__head"><span>${c.name}</span></div><div class="bins">${ids.map(cell).join('')}</div></div>`;}).join('')
+  const cell=k=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b>${fmtN(S.stock[k]||0)}</b></div>`;
+  return `<div class="slip"><div class="slip__head"><span class="slip__no">Stock</span><span>Counted at the hub</span></div>`+CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
+    return `<div class="stock__group"><div class="slip__sub">${c.name}</div>${ids.map(cell).join('')}</div>`;}).join('')+'</div>'
     +`<div class="section-label">Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
 }
 function openBook(){
@@ -1785,7 +1788,7 @@ function showLevels(w){
     const [x,y]=pts[j],ok=unlocked(i),rec=camp[i],st=starsFor(i,rec),item=Object.keys(L.quota)[0],isNext=ok&&!rec;
     const fill=rec?'#2a2416':ok?'#1b2a38':'#141a20',stroke=rec?PAL.brass:ok?PAL['text-1']:PAL['line-2'];
     const lx=Math.max(48,Math.min(VW0-48,x));
-    const above=y>VH0-70;
+    const above=false;
     const ny=above?y-46:y+41,sy=above?y-30:y+57;
     const hex=[0,1,2,3,4,5].map(k=>{const a=Math.PI/6+k*Math.PI/3;return (x+Math.cos(a)*22).toFixed(1)+','+(y+Math.sin(a)*22).toFixed(1);}).join(' ');
     nodes+=`<g class="onode${ok?'':' locked'}${isNext?' next':''}" data-i="${i}" ${ok?`role="button" tabindex="0" aria-label="Outpost ${i+1}, ${L.name}"`:'aria-hidden="true"'}>
@@ -1814,9 +1817,9 @@ function showLevels(w){
   if(w>0&&unlocked(W0.from)){const seen=seenWorlds();
     if(!seen.includes(w)){seen.push(w);try{localStorage.setItem('throughput-worlds',JSON.stringify(seen));}catch(e){}
       setTimeout(()=>UI.modal({title:W0.name,sub:W0.tag,tint:W0.theme,
-        body:`<div class="quote">${G('radio')}<span>${LEVELS[W0.from].brief}</span></div><div class="slip"><div class="slip__head"><span class="slip__no">Manifest</span><span>Arriving on ${W0.name}</span></div>${W0.tech.map(k=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span></div>`).join('')}${W0.newTools.map(t=>`<div class="slip__line"><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span></div>`).join('')}</div>
-          <div class="fine">${G('move')}<span>Sites are ${W0.w} by ${W0.h} tiles. ${FINE()?'Drag with Select to pan, scroll to zoom.':'Drag to pan, pinch to zoom.'}</span></div>`,
-        actions:[{label:'Survey',kind:'primary',icon:'map'}]}),350);}}
+        body:`<div class="quote">${G('radio')}<span>${LEVELS[W0.from].brief}</span></div><div class="slip"><div class="slip__head"><span class="slip__no">Manifest</span><span>Arriving on ${W0.name}</span></div>${W0.tech.map(k=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><span class="slip__from">${RECIPES[k]?recipeInputs(k).replace(/<span class="ins-rate">.*<\/span>/,''):SMELT_OF[k]?itemImg(SMELT_OF[k]):''}</span></div>`).join('')}${W0.newTools.map(t=>`<div class="slip__line"><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span><i></i><span class="slip__from">building</span></div>`).join('')}</div>
+          <div class="fine"><span>Sites are ${W0.w} by ${W0.h} tiles. ${FINE()?'Drag with Select to pan, scroll to zoom.':'Drag to pan, pinch to zoom.'}</span></div>`,
+        actions:[{label:'Survey',kind:'primary'}]}),350);}}
   el.querySelector('#lBack').onclick=()=>{UI.sound('tick');showMenu();};
   // wide screens: the brief docks beside the map, opened on the next job of this world
   const wide=matchMedia('(min-width:1000px)').matches;

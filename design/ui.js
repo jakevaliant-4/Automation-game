@@ -8,7 +8,7 @@
 
 // ---- glyphs: 24-grid, 2px stroke, round joins, currentColor ----
 const G={
-  pick:'<path d="M4.5 9.5C8 5.5 16 5.5 19.5 9.5"/><path d="M12 7v13.5"/>',
+  pick:'<path d="M3.5 8.5C7 4.5 13 3.5 17.5 6L14 8.5C11 7.5 7.5 7.5 3.5 8.5z" fill-opacity="1"/><path d="M10.5 7.5l9 13" stroke-width="2.6"/>',
   route:'<path d="M4 20c4-1 4-6 8-7s5-4 8-8" stroke-dasharray="2.5 3"/><path d="M18 2.5l3.5 2v4L18 10.5l-3.5-2v-4z" fill="currentColor"/>',
   timecard:'<path d="M6 3h9l3 3v15H6z"/><path d="M9 8h6M9 11.5h6M9 15h3"/><path d="M6 18.5h3" stroke-width="3"/>',
   manual:'<path d="M7 3h11v18H7z"/><path d="M4.5 6h4M4.5 10h4M4.5 14h4M4.5 18h4"/><path d="M11 8h4"/>',
