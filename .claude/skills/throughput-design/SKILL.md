@@ -77,11 +77,11 @@ phone (portrait)                                   desktop (≥1000px)
 | Work-order slip | `.slip` (`__head`, `__no`, `__line` with `<i>` dot leader, `__qty`, `__tol`), `.slip--done` | the paper object: torn top edge, boxed quantities, star tolerances. The brief prints it; the win plate returns it filled in (ticks, actuals, stars) under the ONLINE stamp; Quick Shift ends on a time-card slip; a new world's arrival is a manifest slip. Leaders and boxes belong to paper only. |
 | Receipt | `.receipt` + `.receipt__row` | dashed-ruled lines (station report, claim deed). |
 | Order lines | `.order` + `.order__line` | steel ledger lines with a big number on the right (pars in the goals sheet, misses/shipped, first order). |
-| Bins | `.bins` + `.bin` (`__tag`) | stock: bins on a shelf, a dark label strip, the item, the count. |
-| Shelf tag | `.section-label`, picker heads | a small painted plate naming the group below. Same style everywhere; no dot, no caps eyebrow, no hairline. |
+| Paper kinds | `.slip--tally`, `.slip--label`, `.slip--card` | stock is a tally sheet on a clipboard, a world's arrival is a shipping-label manifest, Quick Shift ends on a notched time card. Each document has one home. |
+| Section header | `.section-label` | a stencilled word on a painted rule; inside the Operator manual it becomes a masking-tape tab. Item categories in pickers are a quiet word. |
 | Binder tabs | `UI.seg` (`.seg__btn`) | chamfered tabs on a rail; the active tab is the lighter one. |
-| Dispatch tape | `.quote` | teleprinter tape (pale green paper, sprocket holes): head office / foreman / survey lines. On the goals sheet it shrinks to one `.fine` line. |
-| Out of order | `.oos` with `.stamp--warn` | something missing on site (no lab): an amber stamp beside one line of copy over the dimmed list. |
+| Dispatch | `dispatch(text)` → `.quote` | names the sender from the line's prefix; site radio prints on teleprinter tape, head office on letterhead (`.quote--letter`). On the goals sheet it shrinks to one `.fine` line. |
+| Missing on site | `.oos` + `.lamp--warn` | an amber lamp and one line of copy over the dimmed list (stamps are for results only). |
 | Breaker plate | `.switches` | the settings toggles sit on their own inset plate. |
 | Spike | `.goal--more` + `.spike` | HUD orders that don't fit: their item icons stacked like slips on a spike. |
 | `?` key | `UI.infoBtn` → `.info-dot` | small square key at the header's right edge; opens a popover. |

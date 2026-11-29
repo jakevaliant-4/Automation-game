@@ -138,6 +138,20 @@ Four rounds took the score from 6.5 to 3 and below. Things a reviewer catches im
 - Material motion curves, scale-on-press, staggered fade-ups, pulsing rings → own curves, presses that travel
   down, one physical moment per surface (stamp, print), a stepped beacon.
 - Generic toasts ("Welcome back", "Milestone reached") and two-fragment taglines → facts in the crew's voice.
+Rounds 5–11 (score held at 3, then a calibrated reviewer answered "would not flag as AI"):
+- Every world map one layout re-tinted → each world gets a terrain signature from its rules (ridges, dunes,
+  meltwater, lava), masked clear of nodes and labels, with survey grid references.
+- One accent with eight jobs, again → yellow = run/commit/hub; white = selection; brass = earned/progress.
+- Stroke icons beside chunky sprites → duotone glyphs with plant metaphors; drop icons where the label is enough.
+- One signature motif stamped everywhere (paper slips, stamps, tape) reads as a skin. Give each document one
+  real home and its own form: brief and result = torn work order, stock = tally sheet on a clipboard, arrival =
+  shipping label, shift end = notched time card. Stamps only on results. Tape only in the manual.
+- Decorative serial numbers ("Q-00") are the classic fake detail → every code must be real data.
+- A radio line in an alert box → name the sender; head office on letterhead, site radio on tape.
+- Containers must be consistent on desktop: every drawer full height on the right.
+- Reviewers will contradict each other round to round (e.g. "use the slip more" then "the slip is overused").
+  Fix what several agree on, and judge with the calibrated prompt below rather than chasing every nitpick.
+
 From the research (Factorio's GUI rework, Mini Motorways, the anti-slop rule sets): keep the steel sober (no
 rivets, rust or tape everywhere), one style per widget type everywhere, the primary action always in the same
 place, state colours with fixed meanings, contrast checked with a tool, and show the real thing (the machine,
@@ -150,4 +164,9 @@ read every `ph-*` and several `dt-*` screenshots plus `design/system.css` and `d
 2. list every tell with severity, screen, exact evidence and a factory-specific fix;
 3. list what feels genuinely designed.
 Fix every high and medium tell, re-shoot, and run a new reviewer (never the same one) until the score
-is ≤ 2 with no high-severity tells.
+is ≤ 2 with no high-severity tells. Use this calibration in the prompt, and ask the yes/no question first:
+"Would you, as a fresh reviewer, flag this UI as AI-generated?" Scale: 0 indistinguishable from a shipped
+hand-designed indie game; 1–2 clear point of view, a few kit-like spots human games also have; 3–4 a careful
+designer would suspect AI in several places; 5+ obviously generated. Tell the reviewer which genre
+conventions are not tells (stars, pause, undo, tool dock, bottom sheets, close X, level map with locks, tech
+tree, settings toggles, button pairs, tabs, list rows for menus, item grids, a help button).
