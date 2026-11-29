@@ -78,7 +78,7 @@ phone (portrait)                                   desktop (≥1000px)
 | Receipt | `.receipt` + `.receipt__row` | dashed-ruled lines (station report, claim deed). |
 | Order lines | `.order` + `.order__line` | steel ledger lines with a big number on the right (pars in the goals sheet, misses/shipped, first order). |
 | Paper kinds | `.slip--tally`, `.slip--label`, `.slip--card` | stock is a tally sheet on a clipboard, a world's arrival is a shipping-label manifest, Quick Shift ends on a notched time card. Each document has one home. |
-| Section header | `.section-label` | a stencilled word on a painted rule; inside the Operator manual it becomes a masking-tape tab. Item categories in pickers are a quiet word. |
+| Section header | `.section-label` | one style everywhere: a strip of masking tape, written on. Item categories in pickers are a quiet word. |
 | Binder tabs | `UI.seg` (`.seg__btn`) | chamfered tabs on a rail; the active tab is the lighter one. |
 | Dispatch | `dispatch(text)` → `.quote` | names the sender from the line's prefix; site radio prints on teleprinter tape, head office on letterhead (`.quote--letter`). On the goals sheet it shrinks to one `.fine` line. |
 | Missing on site | `.oos` + `.lamp--warn` | an amber lamp and one line of copy over the dimmed list (stamps are for results only). |
@@ -156,5 +156,5 @@ phone (portrait)                                   desktop (≥1000px)
 | Cinder | 18×27 | basalt, lava-lit ridges | **titanium ore** (new resource), hull plate, thruster, probe, Orbital Data |
 - Worlds after the first use the pan/zoom camera and get a starter iron + copper seam by the hub.
 - Goals only use recipes unlocked by that world (tests enforce it). Titanium items are campaign-only (`CINDER_TECH` keeps them out of Quick Shift and Long Haul).
-- The map shows the world's tech strip; the first visit shows the "Arriving on this world" manifest.
+- The map's tech strip shows only the few items that world adds; the first visit shows the arrival manifest (with the site size).
 - Records carry `v:REC_V`; bump it only when existing outposts' goals change.

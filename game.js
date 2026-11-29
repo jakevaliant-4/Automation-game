@@ -1363,7 +1363,7 @@ function openGoals(){
   let title='Goals',sub='';const bar=(p,c)=>`<div class="bar ${c||''}" style="margin-top:6px"><i style="width:${Math.min(1,p)*100}%"></i></div>`;
   let rows=[];
   if(S.mode==='camp'){const L=LEVELS[S.level];title=L.name;sub=`Outpost ${S.level+1}`;
-    body.append(UI.h(`<div class="fine">${G('radio')}<span>${L.brief}</span></div>`));
+    body.append(UI.h(dispatch(L.brief).replace('class="quote','class="quote quote--slim')));
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}`,`<b>${o.got}<small>/${o.qty}</small></b>`,o.qty/(L.par.time/60),`3-star pace, ${L.par.time}s`));
   }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()}<span class="meta">${G('clock','glyph glyph--sm glyph--inline')} ${fmtT(S.nextOrder)}</span>`;
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
@@ -1699,7 +1699,7 @@ function showMenu(){
       <div class="menu-foot">
         ${S&&S.started?`<button class="btn btn--secondary" id="mBack">${G('play')}<span>Resume</span></button>`:''}
         <button class="key" id="mHelp">${G('manual')}<span>Manual</span></button>
-        <button class="key" id="mSet">${G('settings')}<span>Settings</span></button>
+        <button class="key" id="mSet">${G('wrench')}<span>Settings</span></button>
       </div>
     </div></div>`);
   showScreen(el);runStrip(el.querySelector('.line-strip'));
@@ -1808,7 +1808,7 @@ function showLevels(w){
   const el=UI.h(`<div class="screen screen--map" role="main">
     <div class="screen__bar"><button class="icon-btn" id="lBack" aria-label="Back">${G('back')}</button><div class="screen__title">${W0.name}</div><span class="pill pill--accent">${G('star')}<span><span class="v">${ts}</span><span class="sub">/${LEVELS.length*3}</span></span></span></div>
     <div class="world-tabs"></div>
-    <div class="world-tech"><b>${W0.tag}</b>${W0.tech.map(k=>`<img alt="${ITEMS[k].name}" title="${ITEMS[k].name}" src="${ICON[k]}">`).join('')}${W0.newTools.map(t=>`<img alt="${NAME[t]}" title="${NAME[t]}" src="${toolIcon(t)}">`).join('')}${w?`<span class="world-tech__size">${W0.w}×${W0.h}</span>`:''}</div>
+    <div class="world-tech"><b>${W0.tag}</b>${W0.tech.filter(k=>RECIPES[k]||SMELT_OF[k]).slice(-3).map(k=>`<img alt="${ITEMS[k].name}" title="${ITEMS[k].name}" src="${ICON[k]}">`).join('')}</div>
     <div class="omap fade-in"><svg viewBox="0 0 ${VW0} ${VH0}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Outposts">
       <g${land?' transform="translate(600 0) rotate(90)"':''}>${mapTerrain(w,land)}</g>
       <path d="${routePath(pts)}" fill="none" stroke="${PAL['line-2']}" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round"/>

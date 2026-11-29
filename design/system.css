@@ -494,8 +494,7 @@ button.goal:active{transform:translateY(1px)}
 .newpiece b{flex:1;font-weight:700}
 .newpiece small{display:inline-block;margin-bottom:3px;padding:1px 6px;border-radius:var(--r-xs);background:var(--text-1);color:var(--accent-ink);font-size:var(--fs-cap);font-weight:700} /* paper tag */
 /* field label: names a group; the rule beside it shows where the group runs */
-.section-label{align-self:stretch;display:flex;align-items:center;gap:var(--s2);font-family:var(--font-sign);font-size:17px;font-weight:400;color:var(--text-2)}
-.section-label::after{content:"";flex:1;height:2px;background:var(--line)} /* stencilled header on a painted rule */
+.section-label{align-self:flex-start;display:inline-block;padding:3px 12px 2px;font-family:var(--font-display);font-size:var(--fs-label);font-weight:700;color:#2a271d;background:#d9d1b8;transform:rotate(-1deg);clip-path:polygon(0 8%,4% 0,96% 4%,100% 0,98% 100%,2% 94%)} /* one heading style everywhere: a strip of masking tape, written on */
 .manual .section-label{align-self:flex-start;display:inline-block;padding:3px 12px 2px;font-family:var(--font-display);font-size:var(--fs-label);font-weight:700;color:#2a271d;background:#d9d1b8;transform:rotate(-1deg);clip-path:polygon(0 8%,4% 0,96% 4%,100% 0,98% 100%,2% 94%)}
 .manual .section-label::after{display:none}
 .meta{margin-left:10px;color:var(--text-2)} small.meta{margin-left:6px}
@@ -787,3 +786,5 @@ button.newpiece .glyph{color:var(--text-2);margin-left:auto}
 .slip--card{clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);animation:none;position:relative} /* a time card with its notched corner */
 .rows + .rows{border-top:0;margin-top:calc(var(--s4) * -1 + 1px)}
 .modal .slip--label{border-width:0;outline:0;border-top:4px solid #1e1d17} /* paper straight on the plate, no frame inside a frame */
+.quote--slim{padding:10px var(--s3) 8px;font-size:var(--fs-label)} .quote--slim::before{top:3px}
+.menu-modes{gap:4px} .mode{border-radius:0}
