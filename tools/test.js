@@ -76,6 +76,17 @@ const TESTS={
     const right=S.grid[3][3].b.store,down=S.grid[4][2].b.store;
     return {ok:right.length===10&&right.every(x=>x==='plate')&&down.length===10&&down.every(x=>x==='wire'),info:{right:right.length,down:down.length}};
   },
+  'chain: titanium ore smelts at half speed and feeds a hull assembler':()=>{
+    T.startGame(()=>T.newLevel(T.LEVELS.findIndex(L=>L.world===3),false),true);const S=T.S;
+    for(const r of S.grid)for(const c of r)if(!c.b)c.t='grass';
+    S.grid[2][1].t='titan';S.grid[3][1].t='titan';
+    T.place(1,2,'miner',0);T.place(2,2,'smelter',1);T.place(1,3,'miner',0);T.place(2,3,'smelter',0);   // two titanium bars a cycle into one assembler
+    T.setRecipe('hull');T.setTool('assembler');T.place(3,3,'assembler',0);const a=S.grid[3][3].b;a.inv.frame=4;
+    T.setTool('storage');T.place(4,3,'storage',1);
+    for(let i=0;i<400;i++){T.step(.1);a.inv.frame=Math.max(a.inv.frame,1);}
+    const hulls=S.grid[3][4].b.store.filter(x=>x==='hull').length;
+    return {ok:hulls>=5&&hulls<=12,info:{hulls}};
+  },
   'belts: a side-fed belt curves, a straight one does not':()=>{
     T.startGame(()=>T.newShift({seed:13,W:12,H:18}),false);const S=T.S;T.setTool('belt');
     for(const r of S.grid)for(const c of r)if(!c.b)c.t='grass';

@@ -593,7 +593,8 @@ button.goal:active{transform:translateY(1px)}
 .stamp{white-space:nowrap;font-size:20px}
 .newpiece small{display:block;width:max-content}
 .tool .lbl{font-family:var(--font-display);font-size:12px;font-weight:600}
-.tool{width:auto;min-width:var(--tool);padding:0 4px} /* long names (Assembler) get their width instead of clipping */
+.dock__scroll .tool{width:var(--tool);padding:0 2px} /* fitDock() sizes slots so a whole number fits */
+.tool .lbl{max-width:100%;overflow:hidden;text-overflow:clip}
 @media (min-width:1000px){.menu-foot{margin-top:var(--s5)} .screen__body{padding-top:var(--s6)}}
 
 /* ---- work-order slip: the one paper object on the steel desk (outpost brief) ---- */

@@ -1048,7 +1048,12 @@ function buildTools(){
   const list=S.mode==='lh'?BUILD:BUILD.filter(id=>S.tools.includes(id)); // long haul shows locked tools too
   list.forEach(id=>sc.append(slot(id)));
   dock.append(sc,UI.h('<span class="dock__sep"></span>'),slot('delete'));
-  const more=()=>sc.classList.toggle('has-more',sc.scrollLeft+sc.clientWidth<sc.scrollWidth-4);sc.onscroll=more;requestAnimationFrame(more);
+  const more=()=>sc.classList.toggle('has-more',sc.scrollLeft+sc.clientWidth<sc.scrollWidth-4);sc.onscroll=more;requestAnimationFrame(()=>{fitDock();more();});
+}
+function fitDock(){
+  const sc=$('dockScroll');if(!sc)return;sc.style.removeProperty('--tool');
+  if(matchMedia('(min-width:1000px)').matches)return; // the side rack scrolls vertically
+  const w=sc.clientWidth-8,n=Math.max(1,Math.floor((w+2)/62));sc.style.setProperty('--tool',Math.floor((w-(n-1)*2)/n)+'px');
 }
 function setTool(t){
   if(!(t==='inspect'||t==='delete'||S.tools.includes(t)))t='inspect';
@@ -1642,7 +1647,7 @@ function layout(){
   }
   const w=Math.round(VW*T*DPR),h=Math.round(VH*T*DPR);if(cv.width!==w)cv.width=w;if(cv.height!==h)cv.height=h;
   if(camOn())clampCam();
-  UI.setToastTop($('hud').getBoundingClientRect().bottom+10);
+  UI.setToastTop($('hud').getBoundingClientRect().bottom+10);fitDock();
 }
 window.addEventListener('resize',layout);
 new ResizeObserver(()=>layout()).observe($('stage'));
@@ -1732,7 +1737,8 @@ function mapTerrain(w){
   LEVELS.slice(W0.from,W0.to).forEach((L,j)=>{const [px,py]=W0.pts[j],ores=[...Object.keys(L.quota).reduce((o,q)=>rawOf(q,o),new Set())].slice(-2);
     ores.forEach((o,k)=>{const a=g()*Math.PI*2,d=38+k*14;h+=`<path d="${blob(px+Math.cos(a)*d,py+Math.sin(a)*d*.8,12+g()*8,9)}" fill="url(#ht${w}${oreK[o]})" stroke="${cols[oreK[o]]}" stroke-width="1" opacity=".85"/>`;});});
   for(const [cx,cy] of [[300,500],[60,150],[300,280],[100,420]])for(let k=1;k<=3;k++){g();h+=`<path d="${blob(cx,cy,k*18,14)}" fill="none" stroke="${v('line-2')}" stroke-width="1" opacity=".7"/>`;}
-  h+=`<g transform="translate(332 572)" fill="none" stroke="${v('text-3')}" stroke-width="1.5"><path d="M0 -14L5 4L0 0L-5 4Z" fill="${v('text-3')}"/><text y="16" text-anchor="middle" font-size="10" font-weight="700" stroke="none" fill="${v('text-3')}">N</text></g>`;
+  const corner=[[332,572],[28,572],[332,40],[28,40]].sort((p,q)=>Math.min(...WORLDS[w].pts.map(t=>Math.hypot(t[0]-q[0],t[1]-q[1])))-Math.min(...WORLDS[w].pts.map(t=>Math.hypot(t[0]-p[0],t[1]-p[1]))))[0];
+  h+=`<g transform="translate(${corner[0]} ${corner[1]})" fill="none" stroke="${v('text-3')}" stroke-width="1.5"><path d="M0 -14L5 4L0 0L-5 4Z" fill="${v('text-3')}"/><text y="16" text-anchor="middle" font-size="10" font-weight="700" stroke="none" fill="${v('text-3')}">N</text></g>`;
   return h;
 }
 let mapWorld=null;
