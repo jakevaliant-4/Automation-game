@@ -20,6 +20,7 @@ anything the player sees, then `design/ANTI-SLOP.md` before any visual change.
 | `tools/test.js` | Regression suite (headless Chromium through the `window.__T` hook). `node tools/test.js` |
 | `tools/shoot.js` | Screenshots of every screen at phone + desktop size, plus layout lint. `node tools/shoot.js <outDir> [filter]` |
 | `tools/slop.js` | Anti-slop scanner (fonts, caps labels, separators, glyphs, easing, glass, contrast...). `node tools/slop.js` |
+| `design/ANTI-SLOP.md` §4 | What six blind reviews flagged and how it was fixed: read before designing anything new. |
 
 ## game.js map (search the section headers)
 - **items, recipes, buildings, rates**: `ITEMS`, `SMELT`, `RECIPES` (inputs + seconds), `PACKS`, `ORE` (tile type → ore item), `BCOST` (what each building costs from the stockpile), `KEYS`, `NEW_PIECE` (briefing "New" card text), `MINER_TIME`, `HAND_T`, `UPG`.
@@ -32,15 +33,15 @@ anything the player sees, then `design/ANTI-SLOP.md` before any visual change.
 - **undo history**: one entry per gesture (`beginOp`/`record`/`endOp`/`undo`), `place`, `remove`, `relink` (tunnel pairing).
 - **simulation**: `accept` (what a building takes from which side), `step(dt)` (belts, splitters, tunnels, labs, storage, drills, smelters, assemblers, shift orders), `deliver`, contracts and orders.
 - **rendering**: terrain cache, building art (`plate`, `drawBelt` with curves, `drawTunnel`, `drawBuilding`), `render()` (hub, buildings, items, plots, dig ring, selection, move ghost, belt path ghost).
-- **UI**: dock (`buildTools`, `setTool`), context card (`renderTray`, `anchorCtx`, `selStatus`, `detailHTML`, `feedHTML`), pickers (`openRecipePicker`, `openSplitEditor`), book (rates, upgrades, research tree, stock), planner (`planFor`, `planHTML`), goals sheet, HUD (`updateHud`).
+- **UI**: dock (`buildTools`, `fitDock` sizes slots so whole tools fit, `setTool`), HUD goals (`fitGoals`: full, compact, then whole chips + "+N"), context card (`renderTray`, `anchorCtx`, `selStatus`, `detailHTML`, `feedHTML`), pickers (`openRecipePicker`, `openSplitEditor`), book (rates, upgrades, research tree, stock), planner (`planFor`, `planHTML`), goals sheet, HUD (`updateHud`).
 - **input**: pointer handling. Drag modes: `aim`, `mine`/`pend` (hand digging), `pan`, `select`, `place`, `path` (belt drawing, committed on release), `del`, `move` (hold 380 ms to lift). `endDrag` resolves each mode.
-- **screens**: `showMenu` (+ `runStrip`, the animated line on the title), `showLevels` (world map), `showBrief`, `levelWin`, `gameOver`, `showPauseMenu`, `showHelp`, `startLongHaul`.
+- **screens**: `showMenu` (+ `runStrip`, the two running lines on the title), `showLevels` (world map), `showBrief`, `levelWin`, `gameOver`, `showPauseMenu`, `showHelp`, `startLongHaul`.
 - **account save**: `Cloud` syncs localStorage to the artifact database (`data/users/<id>/save`), merging so progress is never lost.
 - **current run**: `serializeRun`/`restoreRun` so a reload drops the player back in.
 - **loop**: `frame()`; `window.__T` test hook at the bottom.
 
 ## Modes
-- **Outposts** (campaign, `S.mode==='camp'`): fixed maps, goals in `LEVELS[i].quota`, no time limit; stars for finishing, beating the time par and the parts par. Worlds are chapters: each has one map size, one terrain theme and a tech tier (see the skill).
+- **Outposts** (campaign, `S.mode==='camp'`): 32 fixed maps in four worlds (Kessa IV, Vara, Halcyon, Cinder), goals in `LEVELS[i].quota`, no time limit; stars for finishing, beating the time par and the parts par. Worlds are chapters: one map size, one terrain theme and a tech tier each (see the skill §12). Cinder adds titanium (`titanOre` → `titan`), hull plates, thrusters, probes and Orbital Data; these are campaign-only (`CINDER_TECH`).
 - **Quick Shift** (`'shift'`): endless orders with timers; three misses ends it.
 - **Long Haul** (`'lh'`): 42×42 station, buy land plots, research with labs, milestones and contracts, saved continuously, runs up to 20 min offline.
 
