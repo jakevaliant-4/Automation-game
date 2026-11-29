@@ -719,3 +719,5 @@ button.newpiece .glyph{color:var(--text-2);margin-left:auto}
 .ledger b{margin-left:auto}
 .pause-foot .btn{padding-left:var(--s1)}
 .cell .ins{flex-wrap:wrap;justify-content:center;max-width:100%}
+.goals{padding-right:0}
+.goals.is-compact .goal{padding:0 5px 0 3px;gap:4px}
