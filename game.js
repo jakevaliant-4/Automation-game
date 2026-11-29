@@ -1017,6 +1017,11 @@ const TOOL_INFO={
 let sel=null;
 const f1=x=>Number(x.toFixed(1));
 function fmtT(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function dispatch(text){
+  const m=/^(Head office|Foreman|Survey says|Survey|Radio from (\w+)|Last order from (\w+))[:,]?\s*/i.exec(text),who=m?(m[2]?m[2]+' site radio':m[3]?m[3]+' dispatch':m[1].replace(/ says$/,'')):'Site radio';
+  const body=m&&!m[3]?text.slice(m[0].length):text,head=/^head office/i.test(who);
+  return `<div class="quote${head?' quote--letter':''}"><span class="quote__from">${head?'Head office':who}</span><span>${body.charAt(0).toUpperCase()+body.slice(1)}</span></div>`;
+}
 function fmtS(s){return s<60?s.toFixed(1)+'s':fmtT(s);}
 const fmtPar=s=>s<600?Math.round(s)+'s':fmtT(s); // pars and bests on slips
 const G=(n,c)=>UI.icon(n,c);
@@ -1322,7 +1327,7 @@ function plannerPanel(){
 }
 function stockHTML(){
   const cell=k=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b>${fmtN(S.stock[k]||0)}</b></div>`;
-  return `<div class="slip"><div class="slip__head"><span class="slip__no">Stock</span><span>Counted at the hub</span></div>`+CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
+  return `<div class="slip slip--tally"><div class="slip__head"><span class="slip__no">Stock</span><span>Counted at the hub</span></div>`+CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
     return `<div class="stock__group"><div class="slip__sub">${c.name}</div>${ids.map(cell).join('')}</div>`;}).join('')+'</div>'
     +`<div class="section-label">Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
 }
@@ -1363,7 +1368,7 @@ function openGoals(){
   }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()}<span class="meta">${G('clock','glyph glyph--sm glyph--inline')} ${fmtT(S.nextOrder)}</span>`;
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
   }else{title='Kessa Station';const m=MILESTONES[S.ms];sub=`Milestone ${Math.min(S.ms+1,MILESTONES.length)} of ${MILESTONES.length}`;
-    body.append(UI.h(`<div class="quote">${G('radio')}<span>${S.msg}</span></div>`));
+    body.append(UI.h(dispatch(S.msg)));
     if(m)rows.push(goalRow(m.item,`Ship ${m.n} ${ITEMS[m.item].name}${bar((S.shipped[m.item]||0)/m.n)}`,`<span class="kv">${bundleHTML(m.bonus)}</span>`,20,'Steady line'));
     rows=rows.concat(S.contracts.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,'bar--time')}`,`<span class="kv">${bundleHTML(o.bonus)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time')));
   }
@@ -1689,8 +1694,8 @@ function showMenu(){
     <div class="screen__body">
       <div class="hero"><div class="logo">Throughput</div><canvas class="line-strip" width="800" height="160" aria-hidden="true"></canvas></div>
       <div class="menu-modes"><button class="mode" id="mCamp"><span class="mode__art mode__art--no">No. ${String(nextJob?LEVELS.indexOf(nextJob)+1:LEVELS.length).padStart(2,'0')}</span><span class="mode__txt"><b>Outposts</b><span>${done?`${G('star')}${totalStars()}/${LEVELS.length*3}<span class="meta">${nextJob?`Next: ${nextJob.name}, outpost ${LEVELS.indexOf(nextJob)+1}`:`All ${LEVELS.length} online`}</span>`:`${nextJob.name}, outpost 1 of ${LEVELS.length}`}</span></span></button>
-      <button class="mode" id="mShift"><span class="mode__art mode__art--no">Q-${String(best).padStart(2,'0')}</span><span class="mode__txt"><b>Quick Shift</b><span>${best?`${G('trophy')}Best shift: ${best} orders`:'Orders until you miss three'}</span></span></button>
-      <button class="mode" id="mLong"><span class="mode__art mode__art--no">M-${String(lh?Math.min(lh.ms+1,MILESTONES.length):1).padStart(2,'0')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button></div>
+      <button class="mode" id="mShift"><span class="mode__art mode__art--no">${best?`Best ${best}`:'New'}</span><span class="mode__txt"><b>Quick Shift</b><span>${best?`${G('trophy')}Best shift: ${best} orders`:'Orders until you miss three'}</span></span></button>
+      <button class="mode" id="mLong"><span class="mode__art mode__art--no">${lh?`Plots ${lh.owned.length}`:'New'}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button></div>
       <div class="menu-foot">
         ${S&&S.started?`<button class="btn btn--secondary" id="mBack">${G('play')}<span>Resume</span></button>`:''}
         <button class="key" id="mHelp">${G('manual')}<span>Manual</span></button>
@@ -1821,7 +1826,7 @@ function showLevels(w){
   if(w>0&&unlocked(W0.from)){const seen=seenWorlds();
     if(!seen.includes(w)){seen.push(w);try{localStorage.setItem('throughput-worlds',JSON.stringify(seen));}catch(e){}
       setTimeout(()=>UI.modal({title:W0.name,sub:W0.tag,tint:W0.theme,
-        body:`<div class="quote">${G('radio')}<span>${LEVELS[W0.from].brief}</span></div><div class="slip"><div class="slip__head"><span class="slip__no">Manifest</span><span>Arriving on ${W0.name}</span></div>${W0.tech.map(k=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><span class="slip__from">${RECIPES[k]?recipeInputs(k).replace(/<span class="ins-rate">.*<\/span>/,''):SMELT_OF[k]?itemImg(SMELT_OF[k]):''}</span></div>`).join('')}${W0.newTools.map(t=>`<div class="slip__line"><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span><i></i><span class="slip__from">building</span></div>`).join('')}</div>
+        body:`${dispatch(LEVELS[W0.from].brief)}<div class="slip slip--label"><div class="slip__head"><span class="slip__no">Manifest</span><span>Arriving on ${W0.name}</span></div>${W0.tech.map(k=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><span class="slip__from">${RECIPES[k]?recipeInputs(k).replace(/<span class="ins-rate">.*<\/span>/,''):SMELT_OF[k]?itemImg(SMELT_OF[k]):''}</span></div>`).join('')}${W0.newTools.map(t=>`<div class="slip__line"><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span><i></i><span class="slip__from">building</span></div>`).join('')}</div>
           <div class="fine"><span>Sites are ${W0.w} by ${W0.h} tiles. ${FINE()?'Drag with Select to pan, scroll to zoom.':'Drag to pan, pinch to zoom.'}</span></div>`,
         actions:[{label:'Survey',kind:'primary'}]}),350);}}
   el.querySelector('#lBack').onclick=()=>{UI.sound('tick');showMenu();};
@@ -1837,7 +1842,7 @@ function showBrief(i){
     return UI.infoBtn(NEW_PIECE[n]||TOOL_INFO[t],label).replace('class="info-dot"','class="newpiece"').replace('>?</button>',`><img alt="" src="${art}"><b><small>New on this job</small>${label}</b>${G('chev','glyph glyph--sm')}</button>`);})():'';
   const tol=(k,glyph,label,par,fmt)=>{const best=rec&&rec[k]!=null?rec[k]:null,hit=best!=null&&best<=par;
     return `<span class="${hit?'is-hit':''}">${G(hit?'check':'star','glyph')}${label} ${fmt(par)}${best!=null?` <small>best ${fmt(best)}</small>`:''}</span>`;};
-  const body=`<div class="quote">${G('radio')}<span>${L.brief}</span></div>${np}
+  const body=`${dispatch(L.brief)}${np}
     <div class="slip"><div class="slip__head"><span class="slip__no">No. ${String(i+1).padStart(2,'0')}</span><span>Ship to hub</span></div>
       ${Object.entries(L.quota).map(([k,n])=>`<div class="slip__line">${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b class="slip__qty">${n}</b></div>`).join('')}
       <div class="slip__tol">${tol('t','clock','Time within',L.par.time,fmtPar)}${tol('c','nut','Parts within',L.par.cost,v=>String(v))}</div></div>
@@ -1867,7 +1872,7 @@ function gameOver(){
   S.over=true;S.strikes=S.maxStrikes;clearRun();updateHud();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   const rec=S.completed>b&&S.completed>0;
   UI.modal({title:'Shift over',sub:S.time>=1?`Third miss at ${fmtT(S.time)}`:'Third order missed',stamp:{text:'Clocked out',tone:'bad'},
-    body:`<div class="slip"><div class="slip__head"><span class="slip__no">Time card</span><span>On shift ${fmtT(S.time)}</span></div>
+    body:`<div class="slip slip--card"><div class="slip__head"><span class="slip__no">Time card</span><span>On shift ${fmtT(S.time)}</span></div>
       <div class="slip__line"><span>Orders shipped</span><i></i><b class="slip__qty">${S.completed}</b></div>
       <div class="slip__line"><span>Items shipped</span><i></i><b class="slip__qty">${fmtN(S.earned)}</b></div>
       <div class="slip__tol"><span>${rec?'<span class="badge-best">Record</span> best shift so far':`Best shift: ${b} orders`}</span></div></div>`,
@@ -1921,7 +1926,7 @@ function startLongHaul(){
   startGame(()=>newLongHaul(data),true);
   if(!data){
     const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Open station</span></button>`);
-    const sh=UI.sheet({title:'Kessa Station',sub:'Long Haul',dismissable:false,body:`<div class="quote">${G('radio')}<span>Head office: the station is yours. No stock, no power on. Dig, build, and buy land as you grow. It keeps running while you're away.</span></div>
+    const sh=UI.sheet({title:'Kessa Station',sub:'Long Haul',dismissable:false,body:`${dispatch("Head office: the station is yours. No stock, no power on. Dig, build, and buy land as you grow. It keeps running while you're away.")}
       <div class="section-label">First order</div><div class="order"><div class="order__line">${itemImg('plate')}<span>Iron Plate</span><b>50</b></div></div>`,foot});
     foot.onclick=()=>{sh.close(true);S.paused=false;lhSave();updateUI();UI.sound('confirm');};
     return;
