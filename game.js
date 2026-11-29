@@ -20,9 +20,9 @@ const ITEMS={
   frame:{name:'Frame',color:'#c9a46a',shape:'hex',value:12},
   battery:{name:'Battery',color:'#9be15d',shape:'hex',value:14},
   drone:{name:'Drone',color:'#ff9ecb',shape:'hex2',value:90},
-  pack1:{name:'Basic Data',color:'#ff6b6b',shape:'pack',value:6},
-  pack2:{name:'Logic Data',color:'#4cd47c',shape:'pack',value:30},
-  pack3:{name:'Optic Data',color:'#5aa8ff',shape:'pack',value:90},
+  pack1:{name:'Basic Data',color:'#d4644e',shape:'pack',value:6},
+  pack2:{name:'Logic Data',color:'#52a86a',shape:'pack',value:30},
+  pack3:{name:'Optic Data',color:'#5a8fc4',shape:'pack',value:90},
 };
 // Rates are chosen so ratios are whole numbers: drill 30/min, plate & wire smelter 60/min (= 2 drills), glass smelter 30/min (= 1 drill).
 const SMELT={ironOre:{out:'plate',time:1.0},copperOre:{out:'wire',time:1.0},quartz:{out:'glass',time:2.0}};
@@ -147,9 +147,9 @@ function outpost(world,name,brief,map,dw,dh,quota,newp){
 }
 const WORLD_DEF=[
   // pts: outpost nodes on the world map (360×600, first at the bottom); blobs: map-screen terrain colours (null = design tokens)
-  {name:'Kessa IV',w:11,h:16,theme:null,blobs:null,pts:[[76,520],[236,478],[292,392],[152,344],[62,262],[192,214],[296,138],[166,62]],tools:KT,recipes:KR,seed:4242,tag:'The basics',tech:['plate','wire','glass','gear','circuit','frame','lens'],newTools:['splitter','tunnel','storage']},
-  {name:'Vara',w:13,h:19,theme:THEMES.desert,blobs:['#5a3b32','#80564a','#c8743a','#33241f'],pts:[[284,530],[120,488],[64,398],[206,356],[300,272],[168,206],[60,132],[190,58]],tools:KT.concat(['depot']),recipes:VR,seed:9191,tag:'Machines',tech:['motor','battery','optic','pack1','pack2'],newTools:['depot']},
-  {name:'Halcyon',w:16,h:24,theme:THEMES.frost,blobs:['#5d7385','#3f5953','#8aa3b6','#223140'],pts:[[180,540],[66,470],[160,404],[296,350],[214,270],[84,214],[150,128],[262,64]],tools:KT.concat(['depot']),recipes:HR,seed:3131,tag:'Automation',tech:['drone','robot','pack3'],newTools:[]},
+  {name:'Kessa IV',w:11,h:16,theme:null,blobs:null,pts:[[76,520],[236,478],[292,392],[152,344],[62,262],[192,214],[296,138],[166,62]],tools:KT,recipes:KR,seed:4242,tag:'Plates to lenses',tech:['plate','wire','glass','gear','circuit','frame','lens'],newTools:['splitter','tunnel','storage']},
+  {name:'Vara',w:13,h:19,theme:THEMES.desert,blobs:['#5a3b32','#80564a','#c8743a','#33241f'],pts:[[284,530],[120,488],[64,398],[206,356],[300,272],[168,206],[60,132],[190,58]],tools:KT.concat(['depot']),recipes:VR,seed:9191,tag:'Motors, batteries, optics',tech:['motor','battery','optic','pack1','pack2'],newTools:['depot']},
+  {name:'Halcyon',w:16,h:24,theme:THEMES.frost,blobs:['#5d7385','#3f5953','#8aa3b6','#223140'],pts:[[180,540],[66,470],[160,404],[296,350],[214,270],[84,214],[150,128],[262,64]],tools:KT.concat(['depot']),recipes:HR,seed:3131,tag:'Drones and robots',tech:['drone','robot','pack3'],newTools:[]},
 ];
 const LEVELS=[
   // ---- Kessa IV · the basics: plates to circuits, frames and lenses ----
@@ -212,7 +212,7 @@ const PAL={};
   for(const k of ['world-void','world-ground','world-ground-2','world-grid','world-rock','world-rock-edge','ore-iron','ore-copper','ore-quartz','belt','belt-rail','belt-chev',
     'm-drill','m-drill-edge','m-smelt','m-smelt-edge','m-asm','m-asm-edge','m-split','m-split-edge','m-store','m-store-edge','m-tunnel','hub','fog',
     'accent','accent-2','good','bad','warn','filter','info','text-1','text-2','text-3','surface-1','surface-3','line-2'])PAL[k]=cs.getPropertyValue('--'+k).trim();})();
-const FONT_DISPLAY='"Chakra Petch",sans-serif',FONT_UI='Barlow,sans-serif';
+const FONT_DISPLAY='"Barlow Semi Condensed",sans-serif',FONT_UI='Barlow,sans-serif',FONT_SIGN='"Saira Stencil One",sans-serif'; // SIGN: painted stencils on the map
 
 // ---------- item categories + icons ----------
 // shape = category, fill = item color, one dark interior detail (see design skill §6)
@@ -231,11 +231,12 @@ function drawItem(c,t,x,y,r){
   const path=pts=>{c.beginPath();pts.forEach(([a,b],i)=>i?c.lineTo(a*r,b*r):c.moveTo(a*r,b*r));c.closePath();};
   const body=()=>{c.fillStyle=it.color;c.fill();c.lineWidth=Math.max(1,r*.14);c.strokeStyle='rgba(0,0,0,.55)';c.stroke();};
   const shine=()=>{c.save();c.clip();c.fillStyle='rgba(255,255,255,.28)';c.beginPath();c.ellipse(-r*.35,-r*.55,r*.75,r*.38,-.5,0,7);c.fill();c.restore();};
-  if(cat==='res'){ // flask silhouette, tier shown by dots
-    c.beginPath();c.moveTo(-.28*r,-.95*r);c.lineTo(.28*r,-.95*r);c.lineTo(.28*r,-.35*r);c.lineTo(.85*r,.6*r);c.quadraticCurveTo(.95*r,.95*r,.6*r,.95*r);c.lineTo(-.6*r,.95*r);c.quadraticCurveTo(-.95*r,.95*r,-.85*r,.6*r);c.lineTo(-.28*r,-.35*r);c.closePath();
-    c.fillStyle=it.color;c.fill();c.lineWidth=Math.max(1,r*.14);c.strokeStyle='rgba(0,0,0,.55)';c.stroke();
-    const tier=+t.slice(4);c.fillStyle=ink;for(let k=0;k<tier;k++){c.beginPath();c.arc((k-(tier-1)/2)*r*.36,r*.45,r*.12,0,7);c.fill();}
-    c.fillStyle='rgba(255,255,255,.35)';c.fillRect(-.18*r,-.85*r,.12*r,.45*r);
+  if(cat==='res'){ // sealed data canister: cap, body, a band with one notch per tier
+    rr(c,-.62*r,-.72*r,1.24*r,1.62*r,.22*r);c.fillStyle=it.color;c.fill();c.lineWidth=Math.max(1,r*.14);c.strokeStyle='rgba(0,0,0,.55)';c.stroke();
+    c.fillStyle='#2b302e';rr(c,-.42*r,-.98*r,.84*r,.34*r,.08*r);c.fill();
+    c.fillStyle='rgba(255,255,255,.3)';c.fillRect(-.44*r,-.55*r,.16*r,1.2*r);
+    const tier=+t.slice(4);c.fillStyle=ink;c.fillRect(-.62*r,.12*r,1.24*r,.34*r);c.fillStyle=it.color;
+    for(let k=0;k<tier;k++)c.fillRect((k-(tier-1)/2)*r*.34-.08*r,.18*r,.16*r,.22*r);
   }else if(cat==='ore'){
     path([[-.82,-.18],[-.42,-.82],[.3,-.78],[.86,-.12],[.62,.72],[-.18,.86],[-.86,.42]]);body();
     c.save();path([[-.82,-.18],[-.42,-.82],[.3,-.78],[.86,-.12],[.62,.72],[-.18,.86],[-.86,.42]]);shine();
@@ -264,7 +265,7 @@ function drawItem(c,t,x,y,r){
     if(t==='motor'){c.beginPath();c.arc(0,0,r*.36,0,7);c.stroke();for(let k=0;k<3;k++){const a=k*2.094;c.beginPath();c.moveTo(0,0);c.lineTo(Math.cos(a)*r*.36,Math.sin(a)*r*.36);c.stroke();}}
     else if(t==='optic'){c.beginPath();c.moveTo(-r*.45,0);c.quadraticCurveTo(0,-r*.42,r*.45,0);c.quadraticCurveTo(0,r*.42,-r*.45,0);c.stroke();c.beginPath();c.arc(0,0,r*.13,0,7);c.fill();}
     else if(t==='drone'){c.beginPath();c.moveTo(-r*.34,-r*.34);c.lineTo(r*.34,r*.34);c.moveTo(r*.34,-r*.34);c.lineTo(-r*.34,r*.34);c.stroke();for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){c.beginPath();c.arc(a*r*.34,b*r*.34,r*.13,0,7);c.fill();}}
-    else{c.fillRect(-r*.28,-r*.18,r*.16,r*.16);c.fillRect(r*.12,-r*.18,r*.16,r*.16);c.fillRect(-r*.22,r*.16,r*.44,r*.09);}
+    else{c.beginPath();c.moveTo(-r*.4,r*.4);c.lineTo(-r*.05,-r*.05);c.lineTo(r*.3,-r*.05);c.moveTo(r*.3,-r*.05);c.lineTo(r*.42,-r*.3);c.moveTo(r*.3,-r*.05);c.lineTo(r*.42,r*.2);c.stroke();c.beginPath();c.arc(-r*.05,-r*.05,r*.1,0,7);c.fill();} // robot: jointed arm with a gripper
   }
   c.restore();
 }
@@ -643,10 +644,10 @@ function lhDeliver(t){
   S.shipped[t]=(S.shipped[t]||0)+1;
   let c=null;for(const o of S.contracts)if(o.item===t&&o.got<o.qty&&(!c||o.left<c.left))c=o;
   if(c){c.got++;if(c.got>=c.qty){gainC(c.bonus);S.contracts.splice(S.contracts.indexOf(c),1);
-    UI.toast(ICON[t],'Contract done','good');UI.sound('reward');float(HX+1,HY,'+bonus',PAL.good,1.6);S.nextContract=Math.min(S.nextContract,20);}}
+    UI.toast(ICON[t],'Contract filled','good');UI.sound('reward');float(HX+1,HY,'+bonus',PAL.good,1.6);S.nextContract=Math.min(S.nextContract,20);}}
   const m=MILESTONES[S.ms];
   if(m&&(S.shipped[m.item]||0)>=m.n){S.ms++;gainC(m.bonus);S.msg=m.msg;
-    UI.toast('trophy','Milestone reached','accent');UI.sound('win');}
+    UI.toast('trophy','Milestone shipped','accent');UI.sound('win');}
 }
 function deliver(t){
   S.hubPulse=NOW();UI.sound('deliver');S.stock[t]=(S.stock[t]||0)+1;
@@ -662,7 +663,7 @@ function deliver(t){
     best.got++;
     if(best.got>=best.qty){
       S.orders.splice(S.orders.indexOf(best),1);S.completed++;gainC(best.reward);
-      UI.toast(ICON[t],'Order done','good');UI.sound('reward');float(HX+1,HY,'+bonus',PAL.good,1.6);
+      UI.toast(ICON[t],'Order filled','good');UI.sound('reward');float(HX+1,HY,'+bonus',PAL.good,1.6);
       if(S.orders.length<MAX_ORDERS)S.nextOrder=Math.min(S.nextOrder,6);
     }
   }
@@ -874,7 +875,7 @@ function render(){
     rr(c,px+4,py+4,s-8,s-8,12);c.fillStyle=PAL.hub;c.fill();c.strokeStyle=PAL.accent;c.lineWidth=3;c.stroke();c.lineWidth=1;
     c.save();rr(c,px+10,py+10,s-20,s-20,8);c.clip();
     c.strokeStyle='rgba(245,184,65,.16)';c.lineWidth=8;for(let k=-6;k<8;k++){c.beginPath();c.moveTo(px+k*18,py);c.lineTo(px+k*18+s,py+s);c.stroke();}c.restore();
-    c.fillStyle=PAL.accent;c.font=`700 20px ${FONT_DISPLAY}`;c.textAlign='center';c.textBaseline='middle';c.fillText('HUB',px+s/2,py+s/2);
+    c.fillStyle=PAL.accent;c.font=`400 22px ${FONT_SIGN}`;c.textAlign='center';c.textBaseline='middle';c.fillText('HUB',px+s/2,py+s/2);
     if(pk>0){c.strokeStyle=`rgba(245,184,65,${.5*pk})`;c.lineWidth=2;rr(c,px+4-6*(1-pk),py+4-6*(1-pk),s-8+12*(1-pk),s-8+12*(1-pk),14);c.stroke();c.lineWidth=1;}
     c.restore();
   }
@@ -919,7 +920,7 @@ function render(){
       for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=S.grid[y][x];if(t.t==='iron'&&!t.b&&owns(x,y)){const d=Math.hypot(x-HX-1,y-HY-1);if(d<bd){bd=d;best={x,y};}}}S.hint=best;}
     if(S.hint){const q=S.hint,cx=(q.x+.5)*T,cy=(q.y+.5)*T,k=UI.reduced()?0:(now/900)%1;
       c.strokeStyle=PAL.accent;c.globalAlpha=1-k;c.lineWidth=2.5;c.beginPath();c.arc(cx,cy,T*(.4+k*.35),0,7);c.stroke();c.globalAlpha=1;
-      c.font=`700 12px ${FONT_DISPLAY}`;c.textAlign='center';c.textBaseline='middle';const lw=c.measureText('HOLD').width+14;
+      c.font=`400 13px ${FONT_SIGN}`;c.textAlign='center';c.textBaseline='middle';const lw=c.measureText('HOLD').width+14;
       c.fillStyle='rgba(12,16,21,.9)';rr(c,cx-lw/2,cy-T*.95-10,lw,20,10);c.fill();c.fillStyle=PAL.accent;c.fillText('HOLD',cx,cy-T*.95);c.lineWidth=1;}}
   // selection ring (breathing)
   if(sel&&S.bs.includes(sel)){const br=UI.reduced()?0:Math.sin(now/260)*1.5;c.strokeStyle=PAL.accent;c.lineWidth=2.5;rr(c,sel.x*T-1-br,sel.y*T-1-br,T+2+2*br,T+2+2*br,10);c.stroke();c.lineWidth=1;}
@@ -1089,7 +1090,7 @@ function renderTray(){
   const key=[tool,b?b.x+','+b.y+b.type:'',b?b.recipe||'':recipe,(b?(b.filters||[]):splitTpl).join()].join('|');
   const rot=$('bRot');
   const canRot=b?ROTATABLE.includes(b.type):ROTATABLE.includes(tool);
-  rot.disabled=!canRot;rot.querySelector('.glyph').style.transform=`rotate(${(b?b.dir:gdir)*90}deg)`;
+  rot.disabled=!canRot;rot.style.setProperty('--dir',`${(b?b.dir:gdir)*90}deg`);
   if(key===trayKey){updateTrayStatus();return;}
   trayKey=key;
   const parts=[];
@@ -1177,7 +1178,7 @@ function openSplitEditor(b){
 }
 
 // ---------- book (recipes, upgrades, research) ----------
-function startUpgrade(id){if(S.resActive)return;S.resActive={id:'up:'+id,got:{}};UI.toast('flask','Research started','info');UI.sound('confirm');if(S.mode==='lh')lhSave();updateUI();}
+function startUpgrade(id){if(S.resActive)return;S.resActive={id:'up:'+id,got:{}};UI.toast('flask','Lab project started','info');UI.sound('confirm');if(S.mode==='lh')lhSave();updateUI();}
 function ratesHTML(){
   const mm=minerMult(),am=machMult(),drill=60/MINER_TIME*mm,belt=60*beltSpeed()/BGAP;
   const pl=(v,w)=>`${f1(v)} ${w}${f1(v)===1?'':'s'}`;
@@ -1193,10 +1194,10 @@ function ratesHTML(){
 function costChips(c,got){return `<span class="kv">${Object.entries(c).map(([k,n])=>`<span class="bundle">${itemImg(k)}${got?(got[k]||0)+'/':''}${n}</span>`).join('')}</span>`;}
 function upgradesHTML(){
   const a=S.resActive;
-  return '<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
+  return (S.bs.some(b=>b.type==='lab')?'':`<div class="blocked">${G('flask')}<span>No lab on site. Build one and feed it data packs.</span></div>`)+'<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
     return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name} <span class="lvl-tag">Lv ${lv}</span><small>${costChips(c,act?a.got:null)}</small></span>
       ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Research</button>`}</div>`;}).join('')+'</div>'
-    +(S.bs.some(b=>b.type==='lab')?'':`<p class="lede" style="text-align:center">${G('flask','glyph glyph--sm glyph--inline')} Build a Lab and feed it data packs</p>`);
+;
 }
 function resArt(id){if(id.startsWith('up:'))return toolIcon({belt:'belt',miner:'miner',machine:'assembler'}[id.slice(3)]);return ITEMS[id]?ICON[id]:id==='quartz'?ICON.glass:BCOST[id]?toolIcon(id):ICON.gear;}
 function resState(x){return S.res.has(x.id)?'done':S.resActive&&S.resActive.id===x.id?'active':x.req.every(q=>S.res.has(q))?'open':'locked';}
@@ -1204,8 +1205,8 @@ function researchTreeHTML(selId){
   const rowH=118,h=5*rowH,X=c=>(c+.5)*100;
   let lines='';
   for(const x of RESEARCH)for(const q of x.req){const p=RESEARCH.find(y=>y.id===q);
-    const x1=X(p.col),y1=p.tier*rowH+86,x2=X(x.col),y2=x.tier*rowH+8,my=(y1+y2)/2,lit=S.res.has(q);
-    lines+=`<path d="M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}" class="rline-l${lit?' is-lit':''}" vector-effect="non-scaling-stroke"/>`;}
+    const x1=X(p.col),y1=p.tier*rowH+102,x2=X(x.col),y2=x.tier*rowH+2,my=y2-8,lit=S.res.has(q);
+    lines+=`<path d="M${x1},${y1} V${my} H${x2} V${y2}" class="rline-l${lit?' is-lit':''}" vector-effect="non-scaling-stroke"/>`;}
   const nodes=RESEARCH.map(x=>{const st=resState(x),pct=st==='active'?resProgress(S.resActive):st==='done'?1:0;
     return `<button class="rnode rnode--${st}${selId===x.id?' is-selected':''}" data-node="${x.id}" style="left:${(x.col+.5)/3*100}%;top:${x.tier*rowH}px" aria-label="${x.name}">
       <span class="rnode__art" style="--p:${Math.round(pct*360)}deg"><img alt="" src="${resArt(x.id)}"></span><span class="rnode__name">${x.name}</span>
@@ -1229,7 +1230,7 @@ function researchDetailHTML(id){
 }
 function startResearch(id){
   const x=RESEARCH.find(y=>y.id===id);if(!x||S.res.has(id)||S.resActive||!x.req.every(q=>S.res.has(q)))return;
-  S.resActive={id,got:{}};UI.toast('flask','Research started','info');UI.sound('confirm');lhSave();updateUI();
+  S.resActive={id,got:{}};UI.toast('flask','Lab project started','info');UI.sound('confirm');lhSave();updateUI();
 }
 function completeResearch(){
   const id=S.resActive.id;S.resActive=null;
@@ -1300,7 +1301,7 @@ function openBook(){
   if(tabs.length>1)body.append(UI.seg(tabs,tab,id=>{tab=id;draw();}));
   body.append(content);draw();
   const was=S.paused;S.paused=true;updateUI();
-  UI.sheet({title:S.mode==='lh'?'Station':'Factory book',size:'full',body,onClose:()=>{S.paused=was;updateUI();}});
+  UI.sheet({title:'Factory book',size:'full',body,onClose:()=>{S.paused=was;updateUI();}});
 }
 
 // ---------- goals sheet ----------
@@ -1326,17 +1327,16 @@ function openGoals(){
   const list=UI.h(`<div class="goal-list">${rows.join('')}</div>`);
   list.querySelectorAll('.goal-item__head').forEach(b=>b.onclick=()=>{b.parentElement.classList.toggle('is-open');UI.sound('tick');});
   body.append(list);
-  if(S.mode==='camp'){const L=LEVELS[S.level];body.append(UI.h(`<div class="tile-grid">${parTiles(L,loadCamp()[S.level],{t:S.time,c:buildCost()})}</div>`));}
+  if(S.mode==='camp'){const L=LEVELS[S.level];body.append(UI.h(`<div style="display:flex;flex-direction:column;gap:var(--s2)"><div class="section-label">For stars</div>${parLines(L,loadCamp()[S.level],{t:S.time,c:buildCost()})}</div>`));}
   if(S.mode!=='camp'&&S.resActive)body.append(UI.h(`<div class="rdetail"><div class="rdetail__head"><img alt="" src="${resArt(S.resActive.id)}"><div><b>${S.resActive.id.startsWith('up:')?UPG.find(u=>'up:'+u.id===S.resActive.id).name:RESEARCH.find(x=>x.id===S.resActive.id).name}</b><small>Research, fed by labs</small></div><span class="status-pill status-pill--warn">${Math.round(resProgress(S.resActive)*100)}%</span></div>${costChips(resCost(S.resActive.id),S.resActive.got)}</div>`));
-  if(S.mode==='shift')body.append(UI.h(`<div class="tile-grid"><div class="stat-tile"><span class="k">${G('warn')}Misses left</span><span class="v">${S.maxStrikes-S.strikes}<small>of ${S.maxStrikes}</small></span></div><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${S.completed}</span></div></div>`));
+  if(S.mode==='shift')body.append(UI.h(`<div class="order"><div class="order__line">${G('warn','glyph glyph--lg')}<span>Misses left<small class="meta">of ${S.maxStrikes}</small></span><b>${S.maxStrikes-S.strikes}</b></div><div class="order__line">${G('timecard','glyph glyph--lg')}<span>Orders shipped</span><b>${S.completed}</b></div></div>`));
   UI.sheet({title,sub,body,size:'full'});
 }
-// the two star tiles. Briefing: each par with your best. Live (goals sheet, win): this run against the par.
-function parTiles(L,rec,run){
-  const one=(k,glyph,label,par,fmt)=>{const best=rec&&rec[k]!=null?rec[k]:null,now=run&&run[k],hit=run?!!run.win&&now<=par:best!=null&&best<=par;
-    const note=best==null?'':run&&run.win?(now<best?'best':''):'best '+fmt(best);
-    return `<div class="stat-tile${hit?' is-hit':''}"><span class="k">${G(hit&&run?'check':'star')}${G(glyph)}${run?(k==='t'?par+'s':par)+' par':label}</span><span class="v">${fmt(run?now:par)}${note?`<small>${note}</small>`:''}</span></div>`;};
-  return one('t','clock','Time par',L.par.time,v=>run?fmtS(v):v+'s')+one('c','nut','Parts par',L.par.cost,v=>String(v));
+// the two star targets as work-order lines. Briefing: each par with your best. Live (goals sheet): this run so far.
+function parLines(L,rec,run){
+  const one=(k,glyph,label,par,fmt)=>{const best=rec&&rec[k]!=null?rec[k]:null,hit=best!=null&&best<=par;
+    return `<div class="order__line">${G(hit?'check':glyph,'glyph glyph--lg')}<span>${label}<small class="meta">${run?`now ${fmt(run[k])}`:best!=null?`best ${fmt(best)}`:''}</small></span><b>${k==='t'?par+'s':par}</b></div>`;};
+  return `<div class="order order--par">${one('t','clock','Time par',L.par.time,v=>fmtS(v))}${one('c','nut','Parts par',L.par.cost,v=>String(v))}</div>`;
 }
 
 // ---------- HUD ----------
@@ -1367,7 +1367,7 @@ function updateHud(){
 function updateUI(){
   if(!S)return;
   updateHud();
-  const bp=$('bPause');bp.innerHTML=G(S.paused?'play':'pause');bp.setAttribute('aria-label',S.paused?'Play':'Pause');bp.classList.toggle('is-active',S.paused&&!S.over);
+  const bp=$('bPause');bp.innerHTML=G(S.paused?'play':'pause');bp.setAttribute('aria-label',S.paused?'Play':'Pause');bp.classList.toggle('is-stopped',S.paused&&!S.over);
   const bs=$('bSpeed');bs.classList.toggle('is-active',S.speed>1);bs.querySelector('.badge').hidden=S.speed<2;
   $('status').classList.toggle('is-open',S.paused&&!S.over&&!UI.current);
   updateUndo();updateTrayStatus();
@@ -1399,13 +1399,16 @@ function pinchInfo(){const [a,b]=[...ptrs.values()];const r=cv.getBoundingClient
 cv.addEventListener('wheel',e=>{if(!camOn())return;e.preventDefault();const p=tileOf(e);zoomAt(p.vx,p.vy,cam.z*Math.exp(-e.deltaY*.0015));},{passive:false});
 function claimPlot(x,y){
   const [a,b]=plotOf(x,y);
-  if(!buyable(a,b)){UI.toast('plot','Claim a neighboring plot first');UI.sound('bad');return;}
+  if(!buyable(a,b)){UI.toast('plot','Claim the plot next door first');UI.sound('bad');return;}
   const cost=plotCost(),cnt={iron:0,copper:0,quartz:0,rock:0};
   for(let yy=b*LH.P;yy<(b+1)*LH.P;yy++)for(let xx=a*LH.P;xx<(a+1)*LH.P;xx++){const t=S.grid[yy][xx].t;if(t in cnt)cnt[t]++;}
   const was=S.paused;S.paused=true;updateUI();
-  const chips=[cnt.iron&&`<span class="chip chip--ghost">${itemImg('ironOre')}${cnt.iron}</span>`,cnt.copper&&`<span class="chip chip--ghost">${itemImg('copperOre')}${cnt.copper}</span>`,
-    cnt.quartz&&`<span class="chip chip--ghost">${itemImg('quartz')}${cnt.quartz}</span>`,cnt.rock&&`<span class="chip chip--ghost">${G('rock')}${cnt.rock}</span>`].filter(Boolean).join('');
-  UI.modal({icon:'plot',title:'Claim plot',sub:'6 × 6 tiles',body:`<div class="kv" style="justify-content:center">${chips||'<span class="lede">Open ground</span>'}</div><div class="section-label" style="justify-content:center">Cost</div><div class="kv" style="justify-content:center">${bundleHTML(cost,canAfford(cost)?'':'is-short')}</div>`,dismissable:true,onClose:()=>{S.paused=was;updateUI();},
+  const tile={iron:ITEMS.ironOre.color,copper:ITEMS.copperOre.color,quartz:ITEMS.quartz.color,rock:'#56605b'},cells=[];
+  for(let yy=b*LH.P;yy<(b+1)*LH.P;yy++)for(let xx=a*LH.P;xx<(a+1)*LH.P;xx++)cells.push(`<i style="background:${tile[S.grid[yy][xx].t]||PAL['surface-3']}"></i>`);
+  const line=(art,label,n)=>n?`<div class="receipt__row">${art}<span>${label}</span><b>${n}</b></div>`:'';
+  UI.modal({title:'Claim plot',sub:`6 × 6 tiles, plot ${a+1}, ${b+1}`,body:`<div style="display:flex;gap:var(--s4);align-items:center"><div class="plotmap">${cells.join('')}</div>
+    <div class="receipt" style="flex:1">${line(itemImg('ironOre','ic16'),'Iron',cnt.iron)}${line(itemImg('copperOre','ic16'),'Copper',cnt.copper)}${line(itemImg('quartz','ic16'),'Quartz',cnt.quartz)}${line(G('rock'),'Rock',cnt.rock)}${cnt.iron+cnt.copper+cnt.quartz+cnt.rock?'':'<div class="receipt__row"><span>Open ground</span></div>'}</div></div>
+    <div class="order"><div class="order__line">${G('plot','glyph glyph--lg')}<span>Deed costs</span><span style="flex:none" class="kv">${bundleHTML(cost,canAfford(cost)?'':'is-short')}</span></div></div>`,dismissable:true,onClose:()=>{S.paused=was;updateUI();},
     actions:[{label:'Cancel',kind:'secondary',onClick:()=>{S.paused=was;updateUI();}},
       {label:'Claim',kind:'primary',icon:'plot',disabled:!canAfford(cost),onClick:()=>{payC(cost);S.bought++;S.owned.add(a+','+b);lhSave();UI.sound('reward');UI.toast('plot','Plot claimed','good');S.paused=was;updateUI();}}]});
 }
@@ -1629,14 +1632,14 @@ function showMenu(){
   const camp=loadCamp(),done=LEVELS.filter((_,i)=>camp[i]).length,lh=lhLoad(),best=bestShift(),nextJob=LEVELS.find((_,i)=>!camp[i]&&unlocked(i));
   const el=UI.h(`<div class="screen" role="main">
     <div class="screen__body">
-      <div class="hero"><div class="logo">Through<span>put</span></div><canvas class="line-strip" width="800" height="120" aria-hidden="true"></canvas></div>
-      <button class="mode" id="mCamp"><span class="mode__art">${G('map')}</span><span class="mode__txt"><b>Outposts</b><span>${done?`${G('star')}${totalStars()}/${LEVELS.length*3}<span class="meta">${nextJob?`Next: ${nextJob.name}`:`All ${LEVELS.length} online`}</span>`:`Next job: ${nextJob.name}`}</span></span></button>
-      <button class="mode" id="mShift"><span class="mode__art">${G('bolt')}</span><span class="mode__txt"><b>Quick Shift</b><span>${best?`${G('trophy')}Best shift: ${best} orders`:'Orders until you miss three'}</span></span></button>
+      <div class="hero"><div class="logo">Throughput</div><canvas class="line-strip" width="800" height="120" aria-hidden="true"></canvas></div>
+      <button class="mode" id="mCamp"><span class="mode__art">${G('route')}</span><span class="mode__txt"><b>Outposts</b><span>${done?`${G('star')}${totalStars()}/${LEVELS.length*3}<span class="meta">${nextJob?`Next: ${nextJob.name}, outpost ${LEVELS.indexOf(nextJob)+1}`:`All ${LEVELS.length} online`}</span>`:`${nextJob.name}, outpost 1 of ${LEVELS.length}`}</span></span></button>
+      <button class="mode" id="mShift"><span class="mode__art">${G('timecard')}</span><span class="mode__txt"><b>Quick Shift</b><span>${best?`${G('trophy')}Best shift: ${best} orders`:'Orders until you miss three'}</span></span></button>
       <button class="mode" id="mLong"><span class="mode__art">${G('station')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button>
       <div class="menu-foot">
         ${S&&S.started?`<button class="btn btn--secondary" id="mBack">${G('play')}<span>Resume</span></button>`:''}
-        <button class="icon-btn icon-btn--lg icon-btn--solid" id="mHelp" aria-label="Operator manual">${G('help')}</button>
-        <button class="icon-btn icon-btn--lg icon-btn--solid" id="mSet" aria-label="Settings">${G('settings')}</button>
+        <button class="icon-btn icon-btn--lg icon-btn--solid" id="mHelp" aria-label="Operator manual">${G('manual')}</button>
+        <button class="icon-btn icon-btn--lg icon-btn--solid" id="mSet" aria-label="Settings">${G('panel')}</button>
       </div>
     </div></div>`);
   showScreen(el);runStrip(el.querySelector('.line-strip'));
@@ -1666,17 +1669,14 @@ function runStrip(cv2){
   const loop=now=>{if(!cv2.isConnected||!screenEl||!screenEl.contains(cv2))return;draw(now);requestAnimationFrame(loop);};requestAnimationFrame(loop);
 }
 function settingsRows(){
-  const rows=UI.h(`<div class="rows">
-    <button class="row" data-k="sound">${G(UI.muted?'mute':'sound')}<span class="row__label">Sound</span><span class="switch${UI.muted?'':' is-on'}"></span></button>
-    <button class="row" data-k="msfx"><img alt="" src="${toolIcon('miner')}"><span class="row__label">Machine sounds<small>Hum, drills, presses</small></span><span class="switch${UI.machineSounds?' is-on':''}"></span></button>
-    <button class="row" data-k="motion">${G('motion')}<span class="row__label">Reduce motion</span><span class="switch${UI.reduced()?' is-on':''}"></span></button>
-    <button class="row" data-k="plan">${G('grid')}<span class="row__label">Planner<small>Shows build counts</small></span><span class="switch${plannerOn()?' is-on':''}"></span></button>
-    <div class="row" style="cursor:default">${G(Cloud.ready?'check':'station')}<span class="row__label">Progress<small>${Cloud.ready?'Saved to your account':'Saved on this device'}</small></span></div></div>`);
-  rows.querySelector('[data-k=sound]').onclick=e=>{UI.setMuted(!UI.muted);e.currentTarget.querySelector('.switch').classList.toggle('is-on',!UI.muted);e.currentTarget.querySelector('.glyph').outerHTML=G(UI.muted?'mute':'sound');UI.sound('tick');};
-  rows.querySelector('[data-k=msfx]').onclick=e=>{UI.setMachineSounds(!UI.machineSounds);e.currentTarget.querySelector('.switch').classList.toggle('is-on',UI.machineSounds);UI.sound('tick');};
-  rows.querySelector('[data-k=plan]').onclick=e=>{const on=!plannerOn();try{localStorage.setItem('throughput-planner',on?'1':'0');}catch(_){}e.currentTarget.querySelector('.switch').classList.toggle('is-on',on);UI.sound('tick');};
-  rows.querySelector('[data-k=motion]').onclick=e=>{const on=!document.documentElement.classList.contains('reduce-motion');UI.setReduceMotion(on);e.currentTarget.querySelector('.switch').classList.toggle('is-on',on);UI.sound('tick');};
-  return rows;
+  const sw=(k,label,on)=>`<button data-k="${k}" aria-pressed="${on}"><span class="switch${on?' is-on':''}"></span>${label}</button>`;
+  const el=UI.h(`<div class="switches">${sw('sound','Sound',!UI.muted)}${sw('msfx','Machine hum',UI.machineSounds)}${sw('plan','Planner counts',plannerOn())}${sw('motion','Less motion',UI.reduced())}</div>`);
+  const flip=(k,f)=>{const b=el.querySelector(`[data-k=${k}]`);b.onclick=()=>{const on=f();b.querySelector('.switch').classList.toggle('is-on',on);b.setAttribute('aria-pressed',on);UI.sound('tick');};};
+  flip('sound',()=>{UI.setMuted(!UI.muted);return !UI.muted;});
+  flip('msfx',()=>{UI.setMachineSounds(!UI.machineSounds);return UI.machineSounds;});
+  flip('plan',()=>{const on=!plannerOn();try{localStorage.setItem('throughput-planner',on?'1':'0');}catch(_){}return on;});
+  flip('motion',()=>{const on=!document.documentElement.classList.contains('reduce-motion');UI.setReduceMotion(on);return on;});
+  return el;
 }
 function showSettings(){UI.sheet({title:'Settings',body:settingsRows()});}
 
@@ -1738,7 +1738,7 @@ function showLevels(w){
   // first time a new world opens: show what it adds
   if(w>0&&unlocked(W0.from)){let seen=[];try{seen=JSON.parse(localStorage.getItem('throughput-worlds')||'[]');}catch(e){}
     if(!seen.includes(w)){seen.push(w);try{localStorage.setItem('throughput-worlds',JSON.stringify(seen));}catch(e){}
-      setTimeout(()=>UI.modal({icon:'map',title:W0.name,sub:W0.tag,
+      setTimeout(()=>UI.modal({title:W0.name,sub:W0.tag,
         body:`<div class="section-label" style="justify-content:center">New tech</div><div class="kv" style="justify-content:center">${W0.tech.map(k=>`<span class="chip chip--ghost">${itemImg(k)}${ITEMS[k].name}</span>`).join('')}${W0.newTools.map(t=>`<span class="chip chip--ghost"><img alt="" src="${toolIcon(t)}">${NAME[t]}</span>`).join('')}</div>
           <div class="rows" style="margin-top:var(--s3)"><div class="row" style="cursor:default">${G('move')}<span class="row__label">${W0.w} × ${W0.h} maps<small>Drag to pan, pinch to zoom</small></span></div></div>`,
         actions:[{label:'Survey',kind:'primary',icon:'map'}]}),350);}}
@@ -1753,7 +1753,8 @@ function showBrief(i){
   const body=`<div class="quote">${G('radio')}<span>${L.brief}</span></div>
     <div class="section-label">Ship to hub</div>
     <div class="order">${Object.entries(L.quota).map(([k,n])=>`<div class="order__line">${itemImg(k)}<span>${ITEMS[k].name}</span><b>${n}</b></div>`).join('')}</div>
-    <div class="tile-grid">${parTiles(L,rec)}</div>
+    <div class="section-label">For stars</div>
+    ${parLines(L,rec)}
     <div class="fine">${G('pick')}<span>Dig the first ore by hand. No clock limit.</span></div>${np}`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
   const sh=UI.sheet({title:L.name,sub:`Outpost ${i+1}<span class="meta">${UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars stars--sm"')}</span>`,iconSrc:ICON[item],
@@ -1769,60 +1770,68 @@ function levelWin(){
   UI.sound('win');
   const line=(glyph,label,par,now,best,fmt)=>{const hit=now<=par;
     return `<div class="receipt__row${hit?' is-hit':''}">${G(hit?'check':glyph)}<span>${label}<small class="meta">par ${fmt(par)}</small></span>${best?'<small>best</small>':''}<b>${fmt(now)}</b></div>`;};
-  UI.modal({icon:'trophy',tone:'good',title:L.name,sub:`Outpost ${i+1}`,
-    body:`<div style="display:flex;align-items:center;justify-content:space-between;gap:var(--s3)"><span class="stamp">Online</span>${UI.stars(runStars,{lg:true,animate:true})}</div>
-      <div class="receipt">${line('clock','Time',L.par.time,t,prev&&prev.t!=null&&t<prev.t,v=>v===L.par.time?v+'s':fmtS(v))}${line('nut','Parts',L.par.cost,c,prev&&prev.c!=null&&c<prev.c,v=>String(v))}</div>`,
+  UI.modal({title:L.name,sub:`Outpost ${i+1}`,stamp:{text:'Online'},
+    body:`<div>${UI.stars(runStars,{lg:true,animate:true})}</div>
+      <div class="receipt">${line('clock','Time',L.par.time,t,prev&&prev.t!=null&&t<prev.t,v=>v===L.par.time?v+'s':fmtS(v))}${line('nut','Parts used',L.par.cost,c,prev&&prev.c!=null&&c<prev.c,v=>String(v))}</div>`,
     actions:[{label:'Retry',kind:'secondary',icon:'reset',onClick:()=>showBrief(i)},next?{label:'Next',kind:'primary',icon:'chev',onClick:()=>{showLevels();setTimeout(()=>showBrief(i+1),120);}}:{label:'Map',kind:'primary',icon:'map',onClick:showLevels}]});
 }
 function gameOver(){
   S.over=true;clearRun();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   const rec=S.completed>b&&S.completed>0;
-  UI.modal({icon:'clock',tone:'bad',title:'Shift over',sub:`Clocked out at ${fmtT(S.time)}`,
-    body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'flag')}<span>Orders shipped</span>${rec?'<small>best</small>':''}<b>${S.completed}</b></div>
-      <div class="receipt__row">${G('target')}<span>Items delivered</span><b>${fmtN(S.earned)}</b></div></div>`,
+  UI.modal({title:'Shift over',sub:`Three orders missed at ${fmtT(S.time)}`,stamp:{text:'Clocked out',tone:'bad'},
+    body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'timecard')}<span>Orders shipped<small class="meta">${rec?'new best':`best ${b}`}</small></span><b>${S.completed}</b></div>
+      <div class="receipt__row">${G('crate')}<span>Items delivered</span><b>${fmtN(S.earned)}</b></div></div>`,
     actions:[{label:'Menu',kind:'secondary',icon:'home',onClick:showMenu},{label:'New shift',kind:'primary',icon:'reset',onClick:()=>startGame(newShift,false)}]});
 }
 function showPauseMenu(){
   const was=S.paused;S.paused=true;updateUI();
-  const rows=UI.h(`<div class="rows">
-    <button class="row" data-a="resume">${G('play')}<span class="row__label">Resume</span></button>
-    <button class="row" data-a="restart">${G('reset')}<span class="row__label">${S.mode==='lh'?'Start over':'Restart'}</span></button>
-    <button class="row" data-a="book">${G('book')}<span class="row__label">${S.mode==='camp'?'Rates':S.mode==='lh'?'Research & upgrades':'Shop'}</span>${G('chev','glyph glyph--sm')}</button>
-    <button class="row" data-a="help">${G('help')}<span class="row__label">Operator manual</span>${G('chev','glyph glyph--sm')}</button>
-    <button class="row" data-a="menu">${G('home')}<span class="row__label">Main menu</span>${G('chev','glyph glyph--sm')}</button></div>`);
-  const body=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>');body.append(rows,settingsRows());
-  const sh=UI.sheet({title:'Paused',body,onClose:()=>{S.paused=was;updateUI();}});
-  rows.querySelector('[data-a=resume]').onclick=()=>{sh.close(true);S.paused=false;updateUI();};
-  rows.querySelector('[data-a=restart]').onclick=()=>{
+  const key=(a,g,label)=>`<button class="key" data-a="${a}">${G(g)}<span>${label}</span></button>`;
+  const body=UI.h(`<div style="display:flex;flex-direction:column;gap:var(--s4)">
+    <button class="btn btn--primary btn--block" data-a="resume">${G('play')}<span>Run the line</span></button>
+    <div class="keys">${key('restart','reset',S.mode==='lh'?'Start over':'Restart')}${key('book','book','Book')}${key('help','manual','Manual')}${key('menu','home','Menu')}</div></div>`);
+  body.append(settingsRows());
+  const sh=UI.sheet({title:'Line stopped',body,onClose:()=>{S.paused=was;updateUI();}});
+  const on=(a,f)=>body.querySelector(`[data-a=${a}]`).onclick=f;
+  on('resume',()=>{sh.close(true);S.paused=false;updateUI();});
+  on('restart',()=>{
     if(S.mode==='camp'){sh.close(true);showBrief(S.level);}
     else if(S.mode==='shift'){sh.close(true);startGame(newShift,false);}
-    else UI.modal({icon:'warn',tone:'bad',title:'Start over?',sub:'Erases Kessa Station',dismissable:true,onClose:showPauseMenu,
-      actions:[{label:'Keep',kind:'secondary',onClick:showPauseMenu},{label:'Erase',kind:'danger',icon:'trash',onClick:()=>{lhClear();startLongHaul();}}]});};
-  rows.querySelector('[data-a=help]').onclick=()=>showHelp(showPauseMenu);
-  rows.querySelector('[data-a=book]').onclick=()=>{sh.close(true);openBook();};
-  rows.querySelector('[data-a=menu]').onclick=()=>{sh.close(true);S.started=false;showMenu();};
+    else UI.modal({hazard:true,title:'Start over?',sub:'Erases Kessa Station and its land',dismissable:true,onClose:showPauseMenu,
+      actions:[{label:'Keep it',kind:'secondary',onClick:showPauseMenu},{label:'Erase',kind:'danger',icon:'trash',onClick:()=>{lhClear();startLongHaul();}}]});});
+  on('help',()=>showHelp(showPauseMenu));
+  on('book',()=>{sh.close(true);openBook();});
+  on('menu',()=>{sh.close(true);S.started=false;showMenu();});
 }
 function showHelp(back){
-  const row=(art,title,cap)=>`<div class="row" style="cursor:default">${art}<span class="row__label">${title}<small>${cap}</small></span></div>`;
-  const img=t=>`<img alt="" src="${toolIcon(t)}">`,gl=n=>G(n,'glyph glyph--lg');
-  const body=`<div class="section-label">Machines</div><div class="rows">
-    ${row(img('miner'),'Drill','Sits on ore, 30 ore a minute')}${row(img('smelter'),'Smelter','Ore in, plate, wire or glass out')}${row(img('assembler'),'Assembler','Parts in, better parts out')}
-    ${row(img('belt'),'Belt','Drag to draw a line')}${row(img('splitter'),'Splitter','Shares and filters items')}${row(img('tunnel'),'Tunnel','Under anything, 4 tiles')}
-    ${row(img('storage'),'Storage','Holds overflow')}${row(img('lab'),'Lab','Turns data packs into research')}</div>
-    <div class="section-label">Hands</div><div class="rows">
-    ${row(gl('pick'),'Dig','Hold bare ore to mine it')}${row(`<img alt="" src="${ICON.plate}">`,'Stockpile','Deliveries pay for buildings')}${row(gl('pointer'),'Tap a building','Change, rotate, remove')}
-    ${row(gl('move'),'Hold and drag','Move a building')}${row(gl('undo'),'Undo','Always one tap away')}${S&&camOn()?row(gl('move'),'Two fingers','Pan and zoom'):''}
-    ${row(`<span style="width:28px;display:grid;place-items:center"><span style="width:12px;height:12px;border-radius:50%;background:var(--bad)"></span></span>`,'Red lamp','Output jammed')}</div>`;
+  const io=list=>list.map(([k,n])=>`${n>1?n+'×':''}${itemImg(k)}`).join('');
+  const mover=(t,note)=>`<div class="spec"><img alt="" src="${toolIcon(t)}"><span class="spec__name">${NAME[t]}<small>${note}</small></span></div>`;
+  const spec=(t,ins,out,note)=>`<div class="spec"><span class="spec__io">${ins}</span>${G('chev','glyph glyph--sm')}<img alt="" src="${toolIcon(t)}">${G('chev','glyph glyph--sm')}<span class="spec__io">${out}</span><span class="spec__name">${NAME[t]}<small>${note}</small></span></div>`;
+  const body=`<div class="section-label">Machines</div><div>
+    ${spec('miner',G('pick','glyph glyph--sm'),io([['ironOre',1]]),'On ore, 30/min')}
+    ${spec('smelter',io([['ironOre',1]]),io([['plate',1]]),'Plate, wire 60/min, glass 30')}
+    ${spec('assembler',io([['plate',2]]),io([['gear',1]]),'One recipe each')}
+    ${spec('lab',io([['pack1',1]]),G('flask','glyph glyph--sm'),'Packs into research')}</div>
+    <div class="section-label">Moving things</div><div>
+    ${mover('belt','Drag a line; 2 items a tile')}${mover('splitter','Shares; filter per side')}${mover('tunnel','Under rock, 4 tiles')}${mover('storage','Holds 60 items')}</div>
+    <div class="section-label">Hands</div>
+    <dl class="legend">
+      <dt>${G('pick')}Hold ore</dt><dd>Dig by hand, one ore per half second</dd>
+      <dt>${G('pointer')}Tap</dt><dd>Select a building to change it</dd>
+      <dt>${G('move')}Hold, drag</dt><dd>Move a building</dd>
+      <dt>${G('turn')}Drag off</dt><dd>Aim a machine's output</dd>
+      <dt>${G('undo')}Undo</dt><dd>Takes back the last move</dd>
+      ${S&&camOn()?`<dt>${G('move')}Two fingers</dt><dd>Pan and zoom</dd>`:''}
+      <dt><span style="width:22px;display:grid;place-items:center"><span style="width:10px;height:10px;border-radius:50%;background:var(--bad)"></span></span>Red lamp</dt><dd>Output jammed</dd>
+    </dl>`;
   UI.sheet({title:'Operator manual',size:'full',body,onClose:back});
 }
 function startLongHaul(){
   const data=lhLoad();
   startGame(()=>newLongHaul(data),true);
   if(!data){
-    const row=(g,t,c)=>`<div class="row" style="cursor:default">${G(g)}<span class="row__label">${t}<small>${c}</small></span></div>`;
     const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Open station</span></button>`);
-    const sh=UI.sheet({title:'Kessa Station',sub:'Long Haul',dismissable:false,body:`<div class="quote">${G('radio')}<span>Head office hands you the station. Make it pay.</span></div><div class="rows">
-      ${row('pick','Start from nothing','Hold ore to dig')}${row('grid','Build with resources','Deliveries fill the stockpile')}${row('flask','Research in labs','Craft data packs to unlock')}${row('plot','Claim land','More ore further out')}${row('station','Saves here','Runs 20 min while away')}</div>`,foot});
+    const sh=UI.sheet({title:'Kessa Station',sub:'Long Haul',dismissable:false,body:`<div class="quote">${G('radio')}<span>Head office: the station is yours. No stock, no power on. Dig, build, and buy land as you grow. It keeps running while you're away.</span></div>
+      <div class="section-label">First order</div><div class="order"><div class="order__line">${itemImg('plate')}<span>Iron Plate</span><b>50</b></div></div>`,foot});
     foot.onclick=()=>{sh.close(true);S.paused=false;lhSave();updateUI();UI.sound('confirm');};
     return;
   }
@@ -1831,13 +1840,14 @@ function startLongHaul(){
     const p0=S.stock.plate||0,sh0=Object.values(S.shipped).reduce((a,b)=>a+b,0);
     for(let t=0;t<away;t+=.1)step(.1);
     const shipped=Object.values(S.shipped).reduce((a,b)=>a+b,0)-sh0;S.floats=[];
-    UI.modal({icon:'station',title:'Welcome back',sub:`${fmtT(away)} of production`,
-      body:`<div class="tile-grid" style="grid-template-columns:1fr 1fr"><div class="stat-tile"><span class="k">${G('check')}Shipped</span><span class="v">${shipped}</span></div><div class="stat-tile is-hit"><span class="k">${itemImg('plate','ic16')}Plates</span><span class="v">+${fmtN(Math.max(0,(S.stock.plate||0)-p0))}</span></div></div>`,
+    UI.modal({title:'Station report',sub:`The line ran ${fmtT(away)} without you`,
+      body:`<div class="receipt"><div class="receipt__row">${G('target')}<span>Shipped</span><b>${shipped}</b></div><div class="receipt__row is-hit">${itemImg('plate','ic16')}<span>Plates stocked</span><b>+${fmtN(Math.max(0,(S.stock.plate||0)-p0))}</b></div></div>`,
       actions:[{label:'Continue',kind:'primary',icon:'play',onClick:()=>{S.paused=false;lhSave();updateUI();}}]});
   }else{S.paused=false;updateUI();}
 }
 
 // ---------- chrome wiring ----------
+$('bUndo').innerHTML=G('undo');$('bRot').innerHTML=G('turn')+'<i class="fab__dir"></i>';
 $('bPause').onclick=togglePause;
 $('bSpeed').onclick=toggleSpeed;
 $('bMenu').onclick=showPauseMenu;
@@ -1926,7 +1936,7 @@ function restoreRun(r){
   S.stock=r.e===3&&r.stock?r.stock:{};S.resActive=r.resActive||null;S.time=r.time;S.orders=r.orders||S.orders;
   if(r.mode==='shift'){S.strikes=r.strikes;S.completed=r.completed;S.earned=r.earned;S.nextOrder=r.nextOrder;S.oid=r.oid;S.introduced=new Set(r.introduced||[]);S.upg=r.upg||S.upg;}
   loadBuildings(r.bs||[]);S.paused=true;trayKey='';renderTray();updateUI();
-  UI.toast('play','Back where you left off','info');
+  UI.toast('play','Shift resumed','info');
   return true;
 }
 function bootRun(run){try{return restoreRun(run);}catch(e){console.error(e);return false;}}

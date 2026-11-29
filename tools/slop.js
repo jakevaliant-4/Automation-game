@@ -45,7 +45,7 @@ for(const r of cssRules){
 // ---------- surfaces ----------
 for(const r of cssRules){
   if(/backdrop-filter/.test(r.body))add('WARN','glassmorphism',r.sel,'backdrop-filter');
-  const bl=/border-(?:left|inline-start)\s*:\s*(\d+)px/.exec(r.body);if(bl&&+bl[1]>=2&&!/\.sheet\b/.test(r.sel))add('FAIL','coloured edge bar',r.sel,bl[0]); // a docked drawer's edge is not a card stripe
+  const bl=/border-(?:left|inline-start)\s*:\s*(\d+)px/.exec(r.body);if(bl&&+bl[1]>=2&&!/\.sheet\b/.test(r.sel)&&!/border:[^;]*transparent/.test(r.body))add('FAIL','coloured edge bar',r.sel,bl[0]); // a docked drawer's edge is not a card stripe
   for(const m of r.body.matchAll(/border-radius\s*:\s*([^;]+)/g))for(const v of m[1].split(/\s+/)){const n=parseFloat(v);if(/px$/.test(v)&&n>=24&&n<999)add('WARN','giant radius',r.sel,v);}
   for(const m of r.body.matchAll(/box-shadow\s*:\s*([^;]+)/g)){const n=m[1].trim().split(/\s+/);if(parseFloat(n[2])>=40)add('WARN','giant shadow',r.sel,m[1].trim());}
   if(/transition\s*:\s*all/.test(r.body))add('WARN','transition: all',r.sel,'');

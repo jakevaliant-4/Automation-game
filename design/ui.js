@@ -9,6 +9,11 @@
 // ---- glyphs: 24-grid, 2px stroke, round joins, currentColor ----
 const G={
   pick:'<path d="M4.5 9.5C8 5.5 16 5.5 19.5 9.5"/><path d="M12 7v13.5"/>',
+  route:'<path d="M6 19l6-7 6-5"/><path d="M6 15.5l3 1.7v3.5l-3 1.8-3-1.8v-3.5z" fill="currentColor"/><path d="M18 3.5l3 1.7v3.5l-3 1.8-3-1.8V5.2z"/><path d="M12 9.5l2.5 1.4v2.9L12 15.2l-2.5-1.4v-2.9z"/>',
+  timecard:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 7h8M8 11h8M8 15h4"/><path d="M15 15h2v3h-2z" fill="currentColor"/>',
+  manual:'<rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V2.5h6V4"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4"/>',
+  panel:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M8 8v8M12 8v8M16 8v8"/><path d="M6.5 13h3M10.5 10h3M14.5 14h3" stroke-width="3"/>',
+  turn:'<path d="M4.5 13a7.5 7.5 0 1 0 2.2-5.3"/><path d="M3.5 3.5v5h5"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/>',
   info:'<path d="M12 11v6"/><circle cx="12" cy="7" r="1.2" fill="currentColor" stroke="none"/>',
@@ -99,7 +104,7 @@ function sheet(o){
   const scrim=h('<div class="scrim"></div>');
   const el=h(`<section class="sheet${o.size==='full'?' sheet--full':''}" role="dialog" aria-modal="true" aria-label="${esc(o.label||o.title||'')}">
     <div class="sheet__grab"></div>
-    <div class="sheet__head">${o.iconSrc?`<div class="sheet__icon"><img alt="" src="${o.iconSrc}"></div>`:''}<div class="sheet__title"><div>${o.title||''}${o.sub?`<small>${o.sub}</small>`:''}</div>${o.info?infoBtn(o.info):''}</div>
+    <div class="sheet__head">${o.iconSrc?`<img class="sheet__art" alt="" src="${o.iconSrc}">`:''}<div class="sheet__title"><div>${o.title||''}${o.sub?`<small>${o.sub}</small>`:''}</div>${o.info?infoBtn(o.info):''}</div>
     ${o.dismissable===false?'':`<button class="icon-btn" data-close aria-label="Close">${icon('close')}</button>`}</div>
     <div class="sheet__body"></div>${o.foot?'<div class="sheet__foot"></div>':''}</section>`);
   const body=el.querySelector('.sheet__body'),foot=el.querySelector('.sheet__foot');
@@ -131,8 +136,8 @@ function sheet(o){
 function modal(o){
   const scrim=h('<div class="scrim scrim--modal"></div>');
   const el=h(`<section class="modal" role="dialog" aria-modal="true" aria-label="${esc(o.title||'')}">
-    ${o.icon?`<div class="modal__icon${o.tone?' modal__icon--'+o.tone:''}">${o.icon.startsWith('<')?o.icon:icon(o.icon)}</div>`:''}
-    ${o.title?`<h2 class="modal__title">${o.title}</h2>`:''}${o.sub?`<div class="modal__sub">${o.sub}</div>`:''}
+    ${o.hazard?'<div class="modal__tape"></div>':''}
+    <div class="modal__head"><div>${o.title?`<h2 class="modal__title">${o.title}</h2>`:''}${o.sub?`<div class="modal__sub">${o.sub}</div>`:''}</div>${o.stamp?`<span class="stamp${o.stamp.tone?' stamp--'+o.stamp.tone:''}">${o.stamp.text}</span>`:''}</div>
     <div class="modal__body"></div><div class="modal__actions"></div></section>`);
   put(el.querySelector('.modal__body'),o.body||'');if(!o.body)el.querySelector('.modal__body').remove();
   const acts=el.querySelector('.modal__actions');
@@ -165,10 +170,8 @@ function toast(g,text,kind,ms){
 // o: {items:[id], cats:[{id,name,color,items:[ids]}], icon(id), name(id), selected, any:{label}, locked:Set, inputs(id)->html, onPick(id|null)}
 function itemPicker(o){
   const root=h('<div class="picker" role="listbox"></div>');
-  let n=0;const delay=()=>reduced()?0:Math.min(8,n++)*20;
   const mk=(id,inner,locked)=>{
     const b=h(`<button class="cell${o.selected===id?' is-selected':''}${locked?' is-locked':''}" role="option" aria-selected="${o.selected===id}" ${locked?'disabled':''}>${inner}<span class="check">${icon('check')}</span>${locked?`<span class="lock">${icon('lock','glyph glyph--sm')}</span>`:''}</button>`);
-    b.style.animationDelay=delay()+'ms';
     b.addEventListener('click',()=>{root.querySelectorAll('.cell').forEach(c=>{c.classList.remove('is-selected');c.setAttribute('aria-selected','false');});b.classList.add('is-selected');b.setAttribute('aria-selected','true');sound('tick');haptic(8);o.onPick&&o.onPick(id);});
     return b;
   };
