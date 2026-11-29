@@ -639,7 +639,7 @@ function step(dt){
       S.nextOrder-=dt;
       if(S.nextOrder<=0){genOrder();S.nextOrder=Math.max(14,38-level()*1.1);}
     }
-  }else if(S.mode==='camp'&&S.time>=S.limit){levelFail();return;}
+  } // outposts have no time limit: time only decides the time-par star
   if(S.mode==='lh')lhStep(dt,up);
   for(const f of S.floats)f.life-=dt;S.floats=S.floats.filter(f=>f.life>0);
   if(S.shake>0)S.shake-=dt;
@@ -1098,7 +1098,7 @@ function sidesChip(filters,onClick){
 // keep the selection card beside its machine: above it if there is room, else below; arrow points at it
 function anchorCtx(){
   const ctx=$('trayCtx');if(!ctx||!ctx.classList.contains('ctx--anchor'))return;
-  const b=sel;if(!b){ctx.classList.remove('ctx--anchor');return;}
+  const b=sel;if(!b){ctx.classList.remove('ctx--anchor','ctx--below');ctx.style.left='';ctx.style.top='';ctx._k='';return;}
   const cr=cv.getBoundingClientRect(),sr=$('stage').getBoundingClientRect();
   const w=b.type==='hub'?3:1,bx=b.type==='hub'?HX:b.x,by=b.type==='hub'?HY:b.y;
   const tx=cr.left-sr.left+((bx+w/2-cam.x)*cam.z)/VW*cr.width,ty0=cr.top-sr.top+((by-cam.y)*cam.z)/VH*cr.height,ty1=cr.top-sr.top+((by+w-cam.y)*cam.z)/VH*cr.height;
@@ -1131,6 +1131,7 @@ function renderTray(){
   else if(tool==='delete')parts.push(UI.h(`<div class="tray__name" style="color:var(--bad);padding-right:8px">${G('trash')}<span>Drag to remove</span></div>`));
   ctx.classList.toggle('is-open',parts.length>0);
   ctx.classList.remove('ctx--top');ctx.classList.toggle('ctx--anchor',!!b);
+  if(!b){ctx.style.left='';ctx.style.top='';ctx._k='';ctx.classList.remove('ctx--below');}
   if(!parts.length)return;
   ctx.classList.remove('is-swap');ctx.innerHTML='';parts.forEach(p=>ctx.append(p));void ctx.offsetWidth;ctx.classList.add('is-swap');
   anchorCtx();updateTrayStatus();
@@ -1737,7 +1738,7 @@ function showBrief(i){
       <div class="stat-tile${rec&&rec.t!=null&&rec.t<=L.par.time?' is-hit':''}"><span class="k">${G('star')}${G('clock')}Time par</span><span class="v">${L.par.time}s${rec&&rec.t!=null?`<small>best ${fmtS(rec.t)}</small>`:''}</span></div>
       <div class="stat-tile${rec&&rec.c!=null&&rec.c<=L.par.cost?' is-hit':''}"><span class="k">${G('star')}${G('grid')}Parts par</span><span class="v">${L.par.cost}${rec&&rec.c!=null?`<small>best ${rec.c}</small>`:''}</span></div>
       <div class="stat-tile"><span class="k">${G('grid')}Start stock</span><span class="v">${Object.keys(L.stock).length?`<span class="kv">${bundleHTML(L.stock)}</span>`:`${G('pick')}<small>by hand</small>`}</span></div>
-      <div class="stat-tile"><span class="k">${G('clock')}Limit</span><span class="v">${fmtT(L.limit)}</span></div>
+      <div class="stat-tile"><span class="k">${G('clock')}Time limit</span><span class="v">${G('infinity')}<small>none</small></span></div>
     </div>${np}`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
   const sh=UI.sheet({title:L.name,sub:`Outpost ${i+1} · ${UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars" style="vertical-align:-4px;transform:scale(.8);transform-origin:left"')}`,iconSrc:ICON[item],
