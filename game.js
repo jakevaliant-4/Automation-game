@@ -1233,10 +1233,10 @@ function ratesHTML(){
 }
 function costChips(c,got){return `<span class="kv">${Object.entries(c).map(([k,n])=>`<span class="bundle">${itemImg(k)}${got?(got[k]||0)+'/':''}${n}</span>`).join('')}</span>`;}
 function upgradesHTML(){
-  const a=S.resActive;
+  const a=S.resActive,lab=S.bs.some(b=>b.type==='lab');
   return (S.bs.some(b=>b.type==='lab')?'':`<div class="blocked">${G('flask')}<span>No lab on site. Build one and feed it data packs.</span></div>`)+'<div class="rows">'+UPG.map(u=>{const lv=S.upg[u.id],c=upgCostAt(lv),act=a&&a.id==='up:'+u.id;const art={belt:toolIcon('belt'),miner:toolIcon('miner'),machine:toolIcon('assembler')}[u.id];
-    return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name} <span class="lvl-tag">Lv ${lv}</span><small>${costChips(c,act?a.got:null)}</small></span>
-      ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a?'disabled':''}>${G('flask')}Research</button>`}</div>`;}).join('')+'</div>'
+    return `<div class="row"><img alt="" src="${art}" style="width:28px;height:28px"><span class="row__label">${u.name}<span class="lamps" aria-label="Level ${lv}">${[0,1,2,3,4].map(k=>`<i class="${k<lv?'on':''}"></i>`).join('')}</span><small>${costChips(c,act?a.got:null)}</small></span>
+      ${act?`<span class="status-pill status-pill--warn">${Math.round(resProgress(a)*100)}%</span>`:`<button class="btn btn--secondary btn--buy" data-up="${u.id}" ${a||!lab?'disabled':''}>${G('flask')}${lab?'Start':'Needs lab'}</button>`}</div>`;}).join('')+'</div>'
 ;
 }
 function resArt(id){if(id.startsWith('up:'))return toolIcon({belt:'belt',miner:'miner',machine:'assembler'}[id.slice(3)]);return ITEMS[id]?ICON[id]:id==='quartz'?ICON.glass:BCOST[id]?toolIcon(id):ICON.gear;}
@@ -1288,14 +1288,14 @@ function planFor(item,rate){
   const rc=RECIPES[item];return {item,rate,machine:'assembler',count:rate/(60/rc.time*am),kids:Object.entries(rc.in).map(([i,n])=>planFor(i,rate*n))};
 }
 function plannerOn(){try{return localStorage.getItem('throughput-planner')!=='0';}catch(e){return true;}}
-function planHTML(item,rate,counts){
+function planHTML(item,rate,counts,noTotals){
   const tot={};
   const row=(n,d)=>{const m=n.machine,c=Math.ceil(n.count-1e-6);
     const key=m==='miner'?'miner:'+n.item:m;tot[key]=(tot[key]||0)+n.count;
     return `<div class="plan-row" style="--d:${d}">${itemImg(n.item)}<span class="plan-row__l">${ITEMS[n.item].name}<small>${counts?f1(n.rate)+'/min':(d?f1(n.rate)+'×':'')}</small></span>
       <span class="plan-row__m"><img alt="" src="${toolIcon(m,m==='assembler'?n.item:'')}">${counts?`<b>×${c}</b>`:''}</span></div>`+n.kids.map(k=>row(k,d+1)).join('');};
   const tree=row(planFor(item,rate),0);
-  if(!counts)return `<div class="plan">${tree}</div>`;
+  if(!counts||noTotals)return `<div class="plan">${tree}</div>`;
   const chips=Object.entries(tot).map(([k,v])=>{const [m,ore]=k.split(':');return `<span class="chip chip--ghost"><img alt="" src="${toolIcon(m)}">${ore?itemImg(ore,'ic16'):''}×${Math.ceil(v-1e-6)}</span>`;}).join('');
   return `<div class="plan">${tree}</div><div class="kv">${chips}</div>`;
 }
@@ -1317,9 +1317,9 @@ function plannerPanel(){
   draw();return el;
 }
 function stockHTML(){
-  const cell=k=>`<div class="cell cell--static"><img alt="" src="${ICON[k]}"><span>${ITEMS[k].name}</span><b class="cell__n">${fmtN(S.stock[k]||0)}</b></div>`;
+  const cell=k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span><i></i><b>${fmtN(S.stock[k]||0)}</b></div>`;
   return CATS.map(c=>{const ids=c.items.filter(k=>(S.stock[k]||0)>0||['ironOre','plate','wire'].includes(k));if(!ids.length)return '';
-    return `<div class="picker__group"><div class="picker__head"><span>${c.name}</span></div><div class="picker__grid">${ids.map(cell).join('')}</div></div>`;}).join('')
+    return `<div class="picker__group"><div class="picker__head"><span>${c.name}</span></div><div class="ledger">${ids.map(cell).join('')}</div></div>`;}).join('')
     +`<div class="section-label">Build costs</div><div class="rows">${BUILD.filter(t=>S.tools.includes(t)).map(t=>`<div class="row" style="cursor:default"><img alt="" src="${toolIcon(t)}" style="width:28px;height:28px"><span class="row__label">${NAME[t]}</span><span class="row__trail">${bundleHTML(BCOST[t],canAfford(BCOST[t])?'':'is-short')}</span></div>`).join('')}</div>`;
 }
 function openBook(){
@@ -1341,13 +1341,13 @@ function openBook(){
   if(tabs.length>1)body.append(UI.seg(tabs,tab,id=>{tab=id;draw();}));
   body.append(content);draw();
   const was=S.paused;S.paused=true;updateUI();
-  UI.sheet({title:'Factory book',size:'full',body,onClose:()=>{S.paused=was;updateUI();}});
+  UI.sheet({title:'Logbook',size:'full',body,onClose:()=>{S.paused=was;updateUI();}});
 }
 
 // ---------- goals sheet ----------
 function goalRow(item,mid,trail,rate,rateLbl,open){
   return `<div class="goal-item${open?' is-open':''}"><button class="row goal-item__head">${itemImg(item,'ic28')}<span class="row__label">${mid}</span><span class="row__trail">${trail}</span>${G('down','glyph glyph--sm goal-item__chev')}</button>
-    <div class="goal-item__tree">${plannerOn()?`<div class="plan-note">${G('target','glyph glyph--sm')}<span>${rateLbl}</span><b>${f1(rate)}/min</b></div>`:`<div class="plan-note">${G('grid','glyph glyph--sm')}<span>Recipe</span></div>`}${planHTML(item,plannerOn()?rate:1,plannerOn())}</div></div>`;
+    <div class="goal-item__tree">${plannerOn()?`<div class="plan-note">${G('target','glyph glyph--sm')}<span>${rateLbl}</span><b>${f1(rate)}/min</b></div>`:`<div class="plan-note">${G('grid','glyph glyph--sm')}<span>Recipe</span></div>`}${planHTML(item,plannerOn()?rate:1,plannerOn(),true)}</div></div>`;
 }
 function openGoals(){
   const body=UI.h('<div style="display:flex;flex-direction:column;gap:var(--s3)"></div>');
@@ -1355,7 +1355,7 @@ function openGoals(){
   let rows=[];
   if(S.mode==='camp'){const L=LEVELS[S.level];title=L.name;sub=`Outpost ${S.level+1}`;
     body.append(UI.h(`<div class="quote">${G('radio')}<span>${L.brief}</span></div>`));
-    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}${bar(o.got/o.qty,o.got>=o.qty?'bar--good':'')}`,`${o.got}/${o.qty}`,o.qty/(L.par.time/60),`3-star pace, ${L.par.time} s`));
+    rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<i></i>`,`<b>${o.got}/${o.qty}</b>`,o.qty/(L.par.time/60),`3-star pace, ${L.par.time} s`));
   }else if(S.mode==='shift'){title='Orders';sub=`Demand level ${level()}<span class="meta">${G('clock','glyph glyph--sm glyph--inline')} ${fmtT(S.nextOrder)}</span>`;
     rows=S.orders.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,o.left<20?'bar--urgent':'bar--time')}`,`<span class="kv">${bundleHTML(o.reward)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time'));
   }else{title='Kessa Station';const m=MILESTONES[S.ms];sub=`Milestone ${Math.min(S.ms+1,MILESTONES.length)} of ${MILESTONES.length}`;
@@ -1364,6 +1364,7 @@ function openGoals(){
     rows=rows.concat(S.contracts.map(o=>goalRow(o.item,`${ITEMS[o.item].name}<span class="meta">${o.got}/${o.qty}</span>${bar(o.left/o.total,'bar--time')}`,`<span class="kv">${bundleHTML(o.bonus)}</span>`,Math.max(1,(o.qty-o.got)/Math.max(.2,o.left/60)),'To finish in time')));
   }
   rows=rows.map((h,i)=>i===0?h.replace('class="goal-item"','class="goal-item is-open"'):h);
+  if(S.mode==='camp')rows=rows.map((h,i)=>S.orders[i].got>=S.orders[i].qty?h.replace('goal-item__head','goal-item__head is-met'):h);
   const list=UI.h(`<div class="goal-list">${rows.join('')}</div>`);
   list.querySelectorAll('.goal-item__head').forEach(b=>b.onclick=()=>{b.parentElement.classList.toggle('is-open');UI.sound('tick');});
   body.append(list);
@@ -1418,6 +1419,7 @@ function updateUndo(){const u=$('bUndo');if(u)u.disabled=!hist.length||S.over;}
 // ---------- input ----------
 let drag=null,lastBad=0;
 const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
+const FINE=()=>matchMedia('(pointer:fine)').matches; // mouse: say click and scroll, not tap and pinch
 function tileOf(e){const r=cv.getBoundingClientRect();const vx=(e.clientX-r.left)/r.width*VW,vy=(e.clientY-r.top)/r.height*VH;
   const fx=cam.x+vx/cam.z,fy=cam.y+vy/cam.z;return{x:Math.floor(fx),y:Math.floor(fy),vx,vy,fx,fy};}
 const AIMABLE=t=>ROTATABLE.includes(t)&&t!=='belt';
@@ -1670,12 +1672,12 @@ function startGame(fn,paused){fn();S.started=true;hideScreen();UI.closeAll();S.p
 function showMenu(){
   if(S&&S.mode==='lh')lhSave();
   const camp=loadCamp(),done=LEVELS.filter((_,i)=>camp[i]).length,lh=lhLoad(),best=bestShift(),nextJob=LEVELS.find((_,i)=>!camp[i]&&unlocked(i));
-  const el=UI.h(`<div class="screen" role="main">
+  const el=UI.h(`<div class="screen screen--menu" role="main">
     <div class="screen__body">
-      <div class="hero"><div class="logo">Throughput</div><canvas class="line-strip" width="800" height="120" aria-hidden="true"></canvas></div>
-      <button class="mode" id="mCamp"><span class="mode__art">${G('route')}</span><span class="mode__txt"><b>Outposts</b><span>${done?`${G('star')}${totalStars()}/${LEVELS.length*3}<span class="meta">${nextJob?`Next: ${nextJob.name}, outpost ${LEVELS.indexOf(nextJob)+1}`:`All ${LEVELS.length} online`}</span>`:`${nextJob.name}, outpost 1 of ${LEVELS.length}`}</span></span></button>
+      <div class="hero"><div class="logo">Throughput</div><canvas class="line-strip" width="800" height="160" aria-hidden="true"></canvas></div>
+      <div class="menu-modes"><button class="mode" id="mCamp"><span class="mode__art">${G('route')}</span><span class="mode__txt"><b>Outposts</b><span>${done?`${G('star')}${totalStars()}/${LEVELS.length*3}<span class="meta">${nextJob?`Next: ${nextJob.name}, outpost ${LEVELS.indexOf(nextJob)+1}`:`All ${LEVELS.length} online`}</span>`:`${nextJob.name}, outpost 1 of ${LEVELS.length}`}</span></span></button>
       <button class="mode" id="mShift"><span class="mode__art">${G('timecard')}</span><span class="mode__txt"><b>Quick Shift</b><span>${best?`${G('trophy')}Best shift: ${best} orders`:'Orders until you miss three'}</span></span></button>
-      <button class="mode" id="mLong"><span class="mode__art">${G('station')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button>
+      <button class="mode" id="mLong"><span class="mode__art">${G('station')}</span><span class="mode__txt"><b>Long Haul</b><span>${lh?`${G('trophy')}Milestone ${Math.min(lh.ms+1,MILESTONES.length)} of ${MILESTONES.length}`:'Kessa Station, from scratch'}</span></span></button></div>
       <div class="menu-foot">
         ${S&&S.started?`<button class="btn btn--secondary" id="mBack">${G('play')}<span>Resume</span></button>`:''}
         <button class="key" id="mHelp">${G('manual')}<span>Manual</span></button>
@@ -1693,17 +1695,20 @@ function showMenu(){
 // the title screen shows a running line drawn with the real machine art: drill, smelter, assembler, hub
 function runStrip(cv2){
   if(!cv2)return;const c=cv2.getContext('2d'),N=10,sc=cv2.width/(N*T);
-  const mk=(type,x,extra)=>Object.assign({type,x,y:0,dir:0,outQ:[],inQ:[],inv:{},recipe:'gear',filters:[null,null,null,null],ore:'ironOre',timer:0,item:null,role:'in',partner:1,store:[],items:[]},extra||{});
-  const line=[mk('miner',0),mk('belt',1),mk('belt',2),mk('smelter',3,{cur:'ironOre'}),mk('belt',4),mk('belt',5),mk('assembler',6),mk('belt',7),mk('belt',8)];
-  const carry={1:'ironOre',2:'ironOre',4:'plate',5:'plate',7:'gear',8:'gear'};
+  const mk=(type,x,y,extra)=>Object.assign({type,x,y,dir:0,outQ:[],inQ:[],inv:{},recipe:'gear',filters:[null,null,null,null],ore:'ironOre',timer:0,item:null,role:'in',partner:1,store:[],items:[]},extra||{});
+  // two lines: iron to gears on top, copper to circuits below; both run into the hub on the right
+  const rows=[{ore:'ironOre',tile:'ore-iron',bar:'plate',part:'gear'},{ore:'copperOre',tile:'ore-copper',bar:'wire',part:'circuit'}];
+  const line=rows.flatMap((r,y)=>[mk('miner',0,y,{ore:r.ore}),mk('belt',1,y),mk('belt',2,y),mk('smelter',3,y,{cur:r.ore}),mk('belt',4,y),mk('belt',5,y),mk('assembler',6,y,{recipe:r.part}),mk('belt',7,y),mk('belt',8,y)]);
   const draw=now=>{
-    const t=now/1000;c.setTransform(sc,0,0,sc,0,0);c.translate(0,(cv2.height/sc-T)/2);
-    for(let x=0;x<N;x++){c.fillStyle=x%2?PAL['world-ground']:PAL['world-ground-2'];c.fillRect(x*T,-T,T,3*T);}
-    c.fillStyle=PAL['ore-iron'];c.fillRect(1,1,T-2,T-2);
+    const t=now/1000;c.setTransform(sc,0,0,sc,0,0);
+    for(let y=0;y<2;y++)for(let x=0;x<N;x++){c.fillStyle=(x+y)%2?PAL['world-ground']:PAL['world-ground-2'];c.fillRect(x*T,y*T,T,T);}
+    rows.forEach((r,y)=>{c.fillStyle=PAL[r.tile];c.fillRect(1,y*T+1,T-2,T-2);});
     for(const b of line){c.save();drawBuilding(c,b,t,true);c.restore();}
-    for(const x in carry)for(const k of [0,.5]){const u=(t*2+k)%1;drawItem(c,carry[x],(+x+u)*T,T/2,7);}
-    plate(c,9*T,0,PAL.hub,PAL.accent);c.save();rr(c,9*T+6,6,T-12,T-12,4);c.clip();c.strokeStyle='rgba(242,193,46,.35)';c.lineWidth=5;
-    for(let k=-2;k<4;k++){c.beginPath();c.moveTo(9*T+k*12,0);c.lineTo(9*T+k*12+T,T);c.stroke();}c.restore();
+    rows.forEach((r,y)=>{const carry={1:r.ore,2:r.ore,4:r.bar,5:r.bar,7:r.part,8:r.part};
+      for(const x in carry)for(const k of [0,.5]){const u=(t*2+k+y*.25)%1;drawItem(c,carry[x],(+x+u)*T,y*T+T/2,7);}});
+    plate(c,9*T,0,PAL.hub,PAL.accent);plate(c,9*T,T,PAL.hub,PAL.accent);
+    c.save();c.beginPath();c.rect(9*T+5,5,T-10,2*T-10);c.clip();c.strokeStyle='rgba(242,193,46,.35)';c.lineWidth=5;
+    for(let k=-3;k<6;k++){c.beginPath();c.moveTo(9*T+k*12,0);c.lineTo(9*T+k*12+2*T,2*T);c.stroke();}c.restore();
   };
   if(UI.reduced()){draw(0);return;}
   const loop=now=>{if(!cv2.isConnected||!screenEl||!screenEl.contains(cv2))return;draw(now);requestAnimationFrame(loop);};requestAnimationFrame(loop);
@@ -1742,11 +1747,14 @@ function mapTerrain(w){
   return h;
 }
 let mapWorld=null;
+function seenWorlds(){try{return JSON.parse(localStorage.getItem('throughput-worlds')||'[]');}catch(e){return [];}}
+const seenWorld=w=>seenWorlds().includes(w);
 function showLevels(w){
   const camp=loadCamp(),ts=totalStars();
   let cleared=0;while(cleared<LEVELS.length&&camp[cleared])cleared++;
   if(w==null)w=mapWorld!=null?mapWorld:Math.max(0,worldOf(Math.min(cleared,LEVELS.length-1)));
   if(!unlocked(WORLDS[w].from))w=0;mapWorld=w;
+  const introDue=w>0&&unlocked(WORLDS[w].from)&&!seenWorld(w);
   const W0=WORLDS[w],pts=W0.pts,A=PAL.accent,local=Math.max(0,Math.min(cleared,W0.to)-W0.from);
   let nodes='';
   LEVELS.slice(W0.from,W0.to).forEach((L,j)=>{const i=W0.from+j;
@@ -1764,7 +1772,7 @@ function showLevels(w){
       <g class="onode-stars">${[0,1,2].map(k=>`<path transform="translate(${lx-21+k*14} ${sy-11}) scale(.5)" d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="${k<st?A:PAL['line-2']}"/>`).join('')}</g>`:''}
     </g>`;
   });
-  const el=UI.h(`<div class="screen" role="main">
+  const el=UI.h(`<div class="screen screen--map" role="main">
     <div class="screen__bar"><button class="icon-btn" id="lBack" aria-label="Back">${G('back')}</button><div class="screen__title">${W0.name}</div><span class="pill pill--accent">${G('star')}<span><span class="v">${ts}</span><span class="sub">/${LEVELS.length*3}</span></span></span></div>
     <div class="world-tabs"></div>
     <div class="world-tech"><b>${W0.tag}</b>${W0.tech.map(k=>`<img alt="${ITEMS[k].name}" title="${ITEMS[k].name}" src="${ICON[k]}">`).join('')}${W0.newTools.map(t=>`<img alt="${NAME[t]}" title="${NAME[t]}" src="${toolIcon(t)}">`).join('')}${w?`<span class="world-tech__size">${W0.w}×${W0.h}</span>`:''}</div>
@@ -1779,13 +1787,16 @@ function showLevels(w){
   el.querySelector('.world-tabs').append(sg);
   showScreen(el);
   // first time a new world opens: show what it adds
-  if(w>0&&unlocked(W0.from)){let seen=[];try{seen=JSON.parse(localStorage.getItem('throughput-worlds')||'[]');}catch(e){}
+  if(w>0&&unlocked(W0.from)){const seen=seenWorlds();
     if(!seen.includes(w)){seen.push(w);try{localStorage.setItem('throughput-worlds',JSON.stringify(seen));}catch(e){}
       setTimeout(()=>UI.modal({title:W0.name,sub:W0.tag,
         body:`<div class="section-label">Arriving on this world</div><div class="manifest">${W0.tech.map(k=>`<div>${itemImg(k)}<span>${ITEMS[k].name}</span></div>`).join('')}${W0.newTools.map(t=>`<div><img alt="" src="${toolIcon(t)}"><span>${NAME[t]}</span></div>`).join('')}</div>
-          <div class="fine">${G('move')}<span>Sites are ${W0.w} by ${W0.h} tiles. Drag to pan, pinch to zoom.</span></div>`,
+          <div class="fine">${G('move')}<span>Sites are ${W0.w} by ${W0.h} tiles. ${FINE()?'Drag with Select to pan, scroll to zoom.':'Drag to pan, pinch to zoom.'}</span></div>`,
         actions:[{label:'Survey',kind:'primary',icon:'map'}]}),350);}}
   el.querySelector('#lBack').onclick=()=>{UI.sound('tick');showMenu();};
+  // wide screens: the brief docks beside the map, opened on the next job of this world
+  const wide=matchMedia('(min-width:1000px)').matches;
+  if(wide&&!introDue){let j=W0.from;while(j<W0.to-1&&camp[j])j++;if(unlocked(j))setTimeout(()=>{if(screenEl===el)showBrief(j);},60);}
   el.querySelectorAll('.onode:not(.locked)').forEach(g=>{const go=()=>{UI.sound('tick');showBrief(+g.dataset.i);};g.addEventListener('click',go);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});});
 }
 function showBrief(i){
@@ -1801,7 +1812,7 @@ function showBrief(i){
       <div class="slip__tol">${tol('t','clock','Time within',L.par.time,v=>v===L.par.time?v+' s':fmtS(v))}${tol('c','nut','Parts within',L.par.cost,v=>String(v))}</div></div>
     <div class="fine">${G('pick')}<span>Dig the first ore by hand. No clock limit.</span></div>`;
   const foot=UI.h(`<button class="btn btn--primary btn--block">${G('play')}<span>Start</span></button>`);
-  const sh=UI.sheet({title:L.name,sub:`Outpost ${i+1}<span class="meta">${UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars stars--sm"')}</span>`,iconSrc:ICON[item],
+  const sh=UI.sheet({docked:!!screenEl&&screenEl.classList.contains('screen--map'),title:L.name,sub:UI.stars(starsFor(i,rec)).replace('class="stars"','class="stars stars--sm"'),iconSrc:ICON[item],
     info:'The clock runs only while playing. Build while paused, then press play.',body,foot});
   foot.onclick=()=>{UI.sound('confirm');sh.close(true);startGame(()=>newLevel(i),true);
     const t=L.newp==='filter'?'splitter':L.newp;if(t&&BUILD.includes(t)&&t!=='miner')setTool(t);};
@@ -1813,7 +1824,7 @@ function levelWin(){
   const runStars=starsFor(i,{t,c}),next=i+1<LEVELS.length;
   UI.sound('win');
   const line=(glyph,label,par,now,best,fmt)=>{const hit=now<=par;
-    return `<div class="receipt__row${hit?' is-hit':''}">${G(hit?'check':glyph)}<span>${label}<small class="meta">par ${fmt(par)}</small></span>${best?'<span class="badge-best">Best</span>':''}<b>${fmt(now)}</b></div>`;};
+    return `<div class="receipt__row${hit?' is-hit':''}">${G(hit?'check':glyph)}<span>${label}<small class="meta">par ${fmt(par)}</small></span>${best?'<span class="badge-best">Record</span>':''}<b>${fmt(now)}</b></div>`;};
   UI.modal({title:L.name,sub:`Outpost ${i+1}`,stamp:{text:'Online'},
     body:`<div>${UI.stars(runStars,{lg:true,animate:true})}</div>
       <div class="receipt">${line('clock','Time',L.par.time,t,prev&&prev.t!=null&&t<prev.t,v=>v===L.par.time?v+'s':fmtS(v))}${line('nut','Parts used',L.par.cost,c,prev&&prev.c!=null&&c<prev.c,v=>String(v))}</div>`,
@@ -1822,8 +1833,8 @@ function levelWin(){
 function gameOver(){
   S.over=true;clearRun();const b=bestShift();if(S.completed>b)setBestShift(S.completed);UI.sound('fail');
   const rec=S.completed>b&&S.completed>0;
-  UI.modal({title:'Shift over',sub:`Third miss at ${fmtT(S.time)}`,stamp:{text:'Clocked out',tone:'bad'},
-    body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'timecard')}<span>Orders shipped${rec?' <span class="badge-best">Best</span>':`<small class="meta">best ${b}</small>`}</span><b>${S.completed}</b></div>
+  UI.modal({title:'Shift over',sub:S.time>=1?`Third miss at ${fmtT(S.time)}`:'Third order missed',stamp:{text:'Clocked out',tone:'bad'},
+    body:`<div class="receipt"><div class="receipt__row${rec?' is-hit':''}">${G(rec?'check':'timecard')}<span>Orders shipped${rec?' <span class="badge-best">Record</span>':`<small class="meta">best ${b}</small>`}</span><b>${S.completed}</b></div>
       <div class="receipt__row">${G('crate')}<span>Items delivered</span><b>${fmtN(S.earned)}</b></div></div>`,
     actions:[{label:'Menu',kind:'secondary',icon:'home',onClick:showMenu},{label:'New shift',kind:'primary',icon:'reset',onClick:()=>startGame(newShift,false)}]});
 }
@@ -1832,7 +1843,8 @@ function showPauseMenu(){
   const key=(a,g,label)=>`<button class="key" data-a="${a}">${G(g)}<span>${label}</span></button>`;
   const body=UI.h(`<div style="display:flex;flex-direction:column;gap:var(--s4)">
     <button class="btn btn--primary btn--block" data-a="resume">${G('play')}<span>Run the line</span></button>
-    <div class="keys">${key('restart','reset',S.mode==='lh'?'Start over':'Restart')}${key('book','book','Book')}${key('help','manual','Manual')}${key('menu','home','Menu')}</div></div>`);
+    <div class="keys" style="grid-template-columns:repeat(3,1fr)">${key('book','book','Logbook')}${key('help','manual','Manual')}${key('menu','home','Menu')}</div>
+    <div class="pause-foot"><button class="btn btn--ghost" data-a="restart">${G('reset')}<span>${S.mode==='lh'?'Start the station over':S.mode==='camp'?'Restart this outpost':'Restart the shift'}</span></button></div></div>`);
   body.append(settingsRows());
   const sh=UI.sheet({title:'Line stopped',body,onClose:()=>{S.paused=was;updateUI();}});
   const on=(a,f)=>body.querySelector(`[data-a=${a}]`).onclick=f;
@@ -1860,11 +1872,11 @@ function showHelp(back){
     <div class="section-label">Hands</div>
     <dl class="legend">
       <dt>${G('pick')}Hold ore</dt><dd>Dig by hand, one ore per half second</dd>
-      <dt>${G('pointer')}Tap</dt><dd>Select a building to change it</dd>
+      <dt>${G('pointer')}${FINE()?'Click':'Tap'}</dt><dd>Select a building to change it</dd>
       <dt>${G('move')}Hold, drag</dt><dd>Move a building</dd>
       <dt>${G('turn')}Drag off</dt><dd>Aim a machine's output</dd>
       <dt>${G('undo')}Undo</dt><dd>Takes back the last move</dd>
-      ${S&&camOn()?`<dt>${G('move')}Two fingers</dt><dd>Pan and zoom</dd>`:''}
+      ${S&&camOn()?`<dt>${G('move')}${FINE()?'Scroll, arrows':'Two fingers'}</dt><dd>${FINE()?'Zoom, and pan with WASD':'Pan and zoom'}</dd>`:''}
       <dt><span style="width:22px;display:grid;place-items:center"><span style="width:10px;height:10px;border-radius:50%;background:var(--bad)"></span></span>Red lamp</dt><dd>Output jammed</dd>
     </dl>`;
   UI.sheet({title:'Operator manual',size:'full',body,onClose:back});

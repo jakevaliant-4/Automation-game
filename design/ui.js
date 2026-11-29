@@ -12,7 +12,7 @@ const G={
   route:'<path d="M4 20c4-1 4-6 8-7s5-4 8-8" stroke-dasharray="2.5 3"/><path d="M18 2.5l3.5 2v4L18 10.5l-3.5-2v-4z" fill="currentColor"/>',
   timecard:'<path d="M6 3h9l3 3v15H6z"/><path d="M9 8h6M9 11.5h6M9 15h3"/><path d="M6 18.5h3" stroke-width="3"/>',
   manual:'<rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V2.5h6V4"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4"/>',
-  panel:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7v4M12 7v4M16 7v4"/><path d="M8 15v2M12 15v2M16 15v2"/><path d="M6.5 8.5h3M10.5 9.5h3M14.5 8h3" stroke-width="2.6"/>',
+  panel:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 4v6M12 14v6M4 12h6M14 12h6"/>',
   turn:'<path d="M4.5 13a7.5 7.5 0 1 0 2.2-5.3"/><path d="M3.5 3.5v5h5"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/>',
@@ -51,7 +51,7 @@ const G={
   jam:'<circle cx="12" cy="12" r="8.5"/><path d="M8 8l8 8"/>',
   rock:'<path d="M3.5 18l3-8 5-4 6 3 3 9z"/>',
   tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
-  settings:'<path d="M10 3h4l.6 2.6 2.2 1.3 2.6-.8 2 3.5-2 1.8v2.5l2 1.8-2 3.5-2.6-.8-2.2 1.3L14 21h-4l-.6-2.6-2.2-1.3-2.6.8-2-3.5 2-1.8v-2.5l-2-1.8 2-3.5 2.6.8 2.2-1.3z"/><circle cx="12" cy="12" r="3"/>',
+  settings:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 4v6M12 14v6M4 12h6M14 12h6"/>',
   crate:'<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/>',
   nut:'<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="3.2"/>',
   radio:'<rect x="4" y="8" width="16" height="13" rx="1.5"/><path d="M8 8l9-5"/><circle cx="9" cy="14.5" r="2.5"/><path d="M14 12.5h3M14 15h3M14 17.5h3"/>',
@@ -101,10 +101,10 @@ addEventListener('resize',closeInfo);
 
 // ---- bottom sheet ----
 function sheet(o){
-  const scrim=h('<div class="scrim"></div>');
+  const scrim=h(`<div class="scrim${o.docked?' scrim--docked':''}"></div>`);
   const el=h(`<section class="sheet${o.size==='full'?' sheet--full':''}" role="dialog" aria-modal="true" aria-label="${esc(o.label||o.title||'')}">
     <div class="sheet__grab"></div>
-    <div class="sheet__head">${o.iconSrc?`<img class="sheet__art" alt="" src="${o.iconSrc}">`:''}<div class="sheet__title"><div>${o.title||''}${o.sub?`<small>${o.sub}</small>`:''}</div>${o.info?infoBtn(o.info):''}</div>
+    <div class="sheet__head">${o.iconSrc?`<img class="sheet__art" alt="" src="${o.iconSrc}">`:''}<div class="sheet__title"><div>${o.title||''}${o.sub?`<small>${o.sub}</small>`:''}</div></div>${o.info?infoBtn(o.info):''}
     ${o.dismissable===false?'':`<button class="icon-btn" data-close aria-label="Close">${icon('close')}</button>`}</div>
     <div class="sheet__body"></div>${o.foot?'<div class="sheet__foot"></div>':''}</section>`);
   const body=el.querySelector('.sheet__body'),foot=el.querySelector('.sheet__foot');
@@ -135,7 +135,7 @@ function sheet(o){
 // ---- modal ----
 function modal(o){
   const scrim=h('<div class="scrim scrim--modal"></div>');
-  const el=h(`<section class="modal" role="dialog" aria-modal="true" aria-label="${esc(o.title||'')}">
+  const el=h(`<section class="modal${o.stamp?' modal--stamped':''}" role="dialog" aria-modal="true" aria-label="${esc(o.title||'')}">
     ${o.hazard?'<div class="modal__tape"></div>':''}
     <div class="modal__head"><div>${o.title?`<h2 class="modal__title">${o.title}</h2>`:''}${o.sub?`<div class="modal__sub">${o.sub}</div>`:''}</div>${o.stamp?`<span class="stamp${o.stamp.tone?' stamp--'+o.stamp.tone:''}">${o.stamp.text}</span>`:''}</div>
     <div class="modal__body"></div><div class="modal__actions"></div></section>`);
