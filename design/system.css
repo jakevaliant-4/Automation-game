@@ -669,3 +669,4 @@ button.goal:active{transform:translateY(1px)}
   .screen--map{padding-right:440px}
 }
 @media (min-width:1000px){.scrim--docked{display:none}}
+.screen--menu .screen__body{justify-content:center} .screen--menu .menu-foot{margin-top:var(--s4);padding-top:0}
