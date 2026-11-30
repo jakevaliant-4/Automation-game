@@ -22,7 +22,7 @@ const SCREENS=[
   ['splitter',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);const S=__T.S;
     const x0=S.hub.x-3,y0=S.hub.y+1;for(let y=y0-1;y<y0+2;y++)for(let x=x0;x<x0+3;x++){S.grid[y][x].t='grass';}
     __T.place(x0,y0,'belt',0);__T.place(x0+1,y0,'splitter',0);__T.setRecipe('gear');__T.place(x0+2,y0,'assembler',0);__T.place(x0+1,y0-1,'belt',3);
-    const b=S.grid[y0][x0+1].b;b.filters=[null,null,null,'wire'];__T.openSplitEditor(b);});
+    const b=S.grid[y0][x0+1].b;b.filters=[{m:'only',i:['gear','plate']},'off',null,{m:'not',i:['wire']}];__T.openSplitEditor(b);document.querySelectorAll('.side-slot')[0].click();});
     await p.waitForTimeout(400);const s=await p.$('.side-slot');if(s)await s.click();}],
   ['rates',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);__T.openBook();});}],
   ['goals',async p=>{await p.evaluate(()=>{__T.startGame(()=>__T.newLevel(5),true);__T.openGoals();});}],

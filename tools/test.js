@@ -76,6 +76,20 @@ const TESTS={
     const right=S.grid[3][3].b.store,down=S.grid[4][2].b.store;
     return {ok:right.length===10&&right.every(x=>x==='plate')&&down.length===10&&down.every(x=>x==='wire'),info:{right:right.length,down:down.length}};
   },
+  'chain: splitter side rules (only list, all but, off) route and survive save':()=>{
+    T.startGame(()=>T.newShift({seed:5,W:12,H:18}),false);const S=T.S;
+    for(const r of S.grid)for(const c of r)if(!c.b)c.t='grass';
+    T.setTool('storage');T.place(1,3,'storage',0);const src=S.grid[3][1].b;for(let i=0;i<8;i++)src.store.push('plate','wire','gear');
+    // right: only plate+gear; down: all but plate; up: off
+    T.setFilter([{m:'only',i:['plate','gear']},{m:'not',i:['plate']},null,'off']);T.setTool('splitter');T.place(2,3,'splitter',0);T.setFilter([null,null,null,null]);
+    T.setTool('storage');T.place(3,3,'storage',1);T.place(2,4,'storage',1);T.place(2,2,'storage',3);
+    for(let i=0;i<400;i++)T.step(.1);
+    const right=S.grid[3][3].b.store,down=S.grid[4][2].b.store,up=S.grid[2][2].b.store;
+    const sv=JSON.parse(JSON.stringify(T.serializeRun()));const sp=S.grid[3][2].b;
+    const okRoute=right.length===16&&right.every(x=>x!=='wire')&&down.length===8&&down.every(x=>x==='wire')&&up.length===0;
+    const okSave=JSON.stringify(sp.filters)===JSON.stringify([{m:'only',i:['plate','gear']},{m:'not',i:['plate']},null,'off']);
+    return {ok:okRoute&&okSave,info:{right:right.length,down:down.length,up:up.length,f:sp.filters}};
+  },
   'chain: titanium ore smelts at half speed and feeds a hull assembler':()=>{
     T.startGame(()=>T.newLevel(T.LEVELS.findIndex(L=>L.world===3),false),true);const S=T.S;
     for(const r of S.grid)for(const c of r)if(!c.b)c.t='grass';

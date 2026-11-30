@@ -526,6 +526,14 @@ button.goal:active{transform:translateY(1px)}
 .side-slot:active{transform:translateY(1px)}
 .side-slot.is-editing{box-shadow:inset 0 0 0 2px var(--text-1);background:var(--surface-4);color:var(--text-1)}
 .side-slot.is-set{box-shadow:inset 0 0 0 1.5px var(--filter);color:var(--text-1)}
+.side-slot.is-not{box-shadow:inset 0 0 0 1.5px var(--bad);color:var(--text-1)}
+.side-slot.is-off{background:var(--surface-1);color:var(--bad)}
+.side-ic{position:relative;display:inline-flex;flex:none;align-items:center}
+.side-ic>img,.side-ic>.glyph{flex:none}
+.side-ic small{position:absolute;right:-6px;bottom:-4px;min-width:14px;height:14px;padding:0 3px;border-radius:var(--r-xs);background:var(--surface-1);color:var(--text-1);font-size:10px;font-weight:700;line-height:14px;text-align:center}
+.side-ic--not::after{content:"";position:absolute;left:-2px;right:-2px;top:50%;height:2px;background:var(--bad);transform:rotate(-45deg)}
+.side-ic--off{color:var(--bad)}
+.chip .side-ic + .side-ic{margin-left:4px}
 .side-slot.is-input{opacity:.55;cursor:default}
 .side-slot .nb{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:var(--r-xs);background:var(--surface-1);display:grid;place-items:center;border:1px solid var(--line)}
 .side-slot .nb img{width:16px;height:16px}

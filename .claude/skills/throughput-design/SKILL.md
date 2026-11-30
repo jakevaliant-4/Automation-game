@@ -39,7 +39,7 @@ Files:
   - `--bad` signal red: jammed, short, destructive.
   - `--warn` orange: waiting/needs input.
   - `--info` cyan: research in progress.
-  - `--filter` teal: splitter filters only.
+  - `--filter` teal: splitter "Only" sides. An "All but" side uses `--bad` with a strike; an "Off" side is a `--bad` gate bar across the edge.
   - `--hazard` stripes: only on physical things that stop or endanger the line (the stopped run key, destructive confirms, the HUB plate). Notices use a lamp or a stamp instead.
   - Item category colours `--cat-*` and item colours in `ITEMS` belong to items, never to chrome.
 - **Type** (one superfamily + one stencil):

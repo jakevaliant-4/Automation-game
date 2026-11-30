@@ -177,8 +177,10 @@ function toast(g,text,kind,ms){
 function itemPicker(o){
   const root=h('<div class="picker" role="listbox"></div>');
   const mk=(id,inner,locked)=>{
-    const b=h(`<button class="cell${o.selected===id?' is-selected':''}${locked?' is-locked':''}" role="option" aria-selected="${o.selected===id}" ${locked?'disabled':''}>${inner}<span class="check">${icon('check')}</span>${locked?`<span class="lock">${icon('lock','glyph glyph--sm')}</span>`:''}</button>`);
-    b.addEventListener('click',()=>{root.querySelectorAll('.cell').forEach(c=>{c.classList.remove('is-selected');c.setAttribute('aria-selected','false');});b.classList.add('is-selected');b.setAttribute('aria-selected','true');sound('tick');haptic(8);o.onPick&&o.onPick(id);});
+    const on=o.multi?o.selected.includes(id):o.selected===id; // multi: each cell toggles on its own
+    const b=h(`<button class="cell${on?' is-selected':''}${locked?' is-locked':''}" role="option" aria-selected="${on}" ${locked?'disabled':''}>${inner}<span class="check">${icon('check')}</span>${locked?`<span class="lock">${icon('lock','glyph glyph--sm')}</span>`:''}</button>`);
+    const set=(c,v)=>{c.classList.toggle('is-selected',v);c.setAttribute('aria-selected',String(v));};
+    b.addEventListener('click',()=>{if(o.multi)set(b,!b.classList.contains('is-selected'));else{root.querySelectorAll('.cell').forEach(c=>set(c,false));set(b,true);}sound('tick');haptic(8);o.onPick&&o.onPick(id);});
     return b;
   };
   if(o.any){const g=h(`<div class="picker__group"><div class="picker__grid"></div></div>`);g.firstChild.append(mk(null,`${icon('any')}<span>${o.any.label||'Any'}</span>`));root.append(g);}
